@@ -347,15 +347,15 @@ async function renderHome(){
 
       <!-- 오늘 요약 카드 -->
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:20px;">
-        <div style="background:#fff;border-radius:12px;padding:14px 12px;border:0.5px solid var(--border);">
+        <div style="background:#fff;border-radius:12px;padding:14px 12px;border:0.5px solid var(--border);cursor:pointer;" onclick="switchMainTab('stats');setTimeout(()=>setStatsTab('daily'),300)">
           <div style="font-size:10px;color:var(--text-hint);font-weight:500;letter-spacing:0.04em;margin-bottom:6px;">오늘 매출</div>
           <div style="font-size:16px;font-weight:700;color:#52c6c3;">₩${formatPrice(todaySales)}</div>
         </div>
-        <div style="background:#fff;border-radius:12px;padding:14px 12px;border:0.5px solid var(--border);">
+        <div style="background:#fff;border-radius:12px;padding:14px 12px;border:0.5px solid var(--border);cursor:pointer;" onclick="switchMainTab('stats');setTimeout(()=>setStatsTab('monthly'),300)">
           <div style="font-size:10px;color:var(--text-hint);font-weight:500;letter-spacing:0.04em;margin-bottom:6px;">이번 달</div>
           <div style="font-size:16px;font-weight:700;color:var(--text-primary);">₩${formatPrice(monthSales)}</div>
         </div>
-        <div style="background:#fff;border-radius:12px;padding:14px 12px;border:0.5px solid var(--border);">
+        <div style="background:#fff;border-radius:12px;padding:14px 12px;border:0.5px solid var(--border);cursor:pointer;" onclick="switchMainTab('customers')">
           <div style="font-size:10px;color:var(--text-hint);font-weight:500;letter-spacing:0.04em;margin-bottom:6px;">전체 고객</div>
           <div style="font-size:16px;font-weight:700;color:var(--text-primary);">${customers.length}명</div>
         </div>
