@@ -16,7 +16,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;}
-:root{--bg:#E7E7E7;--surface:#fff;--border:#D0D0D0;--accent:#52c6c3;--text-primary:#1a1a1a;--text-secondary:#6b6b6b;--text-hint:#9b9b9b;--pad:16px;}
+:root{--bg:#E7E7E7;--surface:#fff;--border:#D0D0D0;--accent:#52c6c3;--text-primary:#2c1b0f;--text-secondary:#6b6b6b;--text-hint:#9b9b9b;--pad:16px;}
 body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--bg);}
 /* PC 중앙 정렬 래퍼 */
 .app-outer{min-height:100svh;background:#D0D0D0;display:flex;justify-content:center;}
@@ -37,11 +37,11 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;backgrou
 .nav-btn{background:#52c6c3!important;color:#fff!important;border:none!important;border-radius:8px!important;font-size:13px!important;font-weight:500!important;padding:7px 12px!important;cursor:pointer!important;display:inline-flex!important;align-items:center!important;gap:4px!important;white-space:nowrap!important;outline:none!important;-webkit-appearance:none!important;}
 .nav-btn:hover{background:#e01f00!important;}
 .nav-btn:active{opacity:0.8!important;}
-.nav-btn.secondary{background:#f0f0f0!important;color:#1a1a1a!important;}
+.nav-btn.secondary{background:#f0f0f0!important;color:#2c1b0f!important;}
 .nav-btn.secondary:hover{background:#e0e0e0!important;}
 .tab-bar{display:flex;background:var(--surface);border-bottom:0.5px solid var(--border);flex-shrink:0;}
-.tab{flex:1!important;padding:11px 0!important;font-size:12px!important;text-align:center!important;cursor:pointer!important;border:none!important;border-bottom:2px solid transparent!important;background:#fff!important;color:#1a1a1a!important;outline:none!important;-webkit-appearance:none!important;}
-.tab.active{color:#1a1a1a!important;border-bottom:2px solid #52c6c3!important;font-weight:500!important;}
+.tab{flex:1!important;padding:11px 0!important;font-size:12px!important;text-align:center!important;cursor:pointer!important;border:none!important;border-bottom:2px solid transparent!important;background:#fff!important;color:#2c1b0f!important;outline:none!important;-webkit-appearance:none!important;}
+.tab.active{color:#2c1b0f!important;border-bottom:2px solid #52c6c3!important;font-weight:500!important;}
 .tab:hover{background:#f5f5f5!important;}
 .content{flex:1;overflow:auto;padding:var(--pad);}
 .search-bar{background:var(--surface);border:0.5px solid var(--border);border-radius:10px;padding:10px 14px;font-size:15px;width:100%;color:var(--text-primary);margin-bottom:10px;}
@@ -66,7 +66,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;backgrou
 .metric-label{font-size:12px;color:var(--text-secondary);margin-bottom:4px;}
 .metric-value{font-size:18px;font-weight:500;color:var(--text-primary);}
 .metric-sub{font-size:11px;color:var(--text-hint);}
-.action-btn{border:0.5px solid var(--border)!important;background:#fff!important;border-radius:10px!important;padding:11px var(--pad)!important;font-size:14px!important;color:#1a1a1a!important;cursor:pointer!important;width:100%!important;margin-bottom:8px!important;text-align:left!important;display:block!important;-webkit-appearance:none!important;outline:none!important;}
+.action-btn{border:0.5px solid var(--border)!important;background:#fff!important;border-radius:10px!important;padding:11px var(--pad)!important;font-size:14px!important;color:#2c1b0f!important;cursor:pointer!important;width:100%!important;margin-bottom:8px!important;text-align:left!important;display:block!important;-webkit-appearance:none!important;outline:none!important;}
 .action-btn:active{opacity:0.6!important;}
 .action-btn.primary{background:#52c6c3!important;color:#fff!important;border-color:#52c6c3!important;}
 .action-btn.danger{background:#fff!important;color:#52c6c3!important;border-color:#52c6c3!important;}
@@ -85,7 +85,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;backgrou
 .sort-bar{display:flex;gap:6px;margin-bottom:10px;overflow-x:auto;padding-bottom:2px;}
 .sort-bar::-webkit-scrollbar{display:none;}
 .sort-btn{flex-shrink:0;border:0.5px solid var(--border)!important;background:#fff!important;border-radius:20px!important;padding:6px 13px!important;font-size:12px!important;color:var(--text-secondary)!important;cursor:pointer!important;white-space:nowrap!important;-webkit-appearance:none!important;outline:none!important;}
-.sort-btn.active{background:#1a1a1a!important;color:#fff!important;border-color:#1a1a1a!important;font-weight:500!important;}
+.sort-btn.active{background:#1a1a1a!important;color:#fff!important;border-color:#2c1b0f!important;font-weight:500!important;}
 .sort-btn:hover:not(.active){background:#f0f0f0!important;}
 .index-bar{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px;}
 .idx-btn{border:0.5px solid var(--border)!important;background:#fff!important;border-radius:6px!important;padding:5px 9px!important;font-size:12px!important;color:var(--text-secondary)!important;cursor:pointer!important;-webkit-appearance:none!important;outline:none!important;font-weight:500!important;min-width:32px!important;text-align:center!important;}
@@ -102,10 +102,10 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;backgrou
 .alarm-badge.year{background:#F0F7EC;color:#2d5a1b;}
 .alarm-filter-bar{display:flex;gap:6px;margin-bottom:12px;}
 .alarm-filter-btn{flex:1;border:0.5px solid var(--border)!important;background:#fff!important;border-radius:20px!important;padding:7px 0!important;font-size:12px!important;color:var(--text-secondary)!important;cursor:pointer!important;text-align:center!important;-webkit-appearance:none!important;outline:none!important;}
-.alarm-filter-btn.active{background:#1a1a1a!important;color:#fff!important;border-color:#1a1a1a!important;font-weight:500!important;}
+.alarm-filter-btn.active{background:#1a1a1a!important;color:#fff!important;border-color:#2c1b0f!important;font-weight:500!important;}
 .stats-tab-bar{display:flex;gap:6px;margin-bottom:14px;overflow-x:auto;}
 .stats-tab-btn{flex-shrink:0;border:0.5px solid var(--border)!important;background:#fff!important;border-radius:20px!important;padding:7px 13px!important;font-size:12px!important;color:var(--text-secondary)!important;cursor:pointer!important;text-align:center!important;-webkit-appearance:none!important;outline:none!important;}
-.stats-tab-btn.active{background:#1a1a1a!important;color:#fff!important;border-color:#1a1a1a!important;font-weight:500!important;}
+.stats-tab-btn.active{background:#1a1a1a!important;color:#fff!important;border-color:#2c1b0f!important;font-weight:500!important;}
 .stats-summary{background:var(--surface);border:0.5px solid var(--border);border-radius:12px;padding:16px;margin-bottom:12px;text-align:center;}
 .stats-amount{font-size:28px;font-weight:600;color:var(--text-primary);margin:4px 0;}
 .stats-label{font-size:12px;color:var(--text-secondary);}
@@ -370,11 +370,11 @@ async function renderHome(){
 
         <button onclick="showSettingsPage()" style="background:#fff;border:0.5px solid var(--border);border-radius:12px;padding:16px;text-align:left;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-          <span style="font-size:12px;font-weight:600;color:#1a1a1a;">설정</span>
+          <span style="font-size:12px;font-weight:600;color:#2c1b0f;">설정</span>
         </button>
         <button onclick="switchMainTab('stats')" style="background:#fff;border:0.5px solid var(--border);border-radius:12px;padding:16px;text-align:left;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-          <span style="font-size:12px;font-weight:600;color:#1a1a1a;">매출 통계</span>
+          <span style="font-size:12px;font-weight:600;color:#2c1b0f;">매출 통계</span>
         </button>
       </div>
       <!-- 최근 구매 내역 -->
@@ -992,9 +992,9 @@ function showExamForm(){
   const today=new Date().toISOString().split('T')[0];
   area.innerHTML=`
     <div class="card" style="margin-bottom:16px;">
-      <div style="font-size:14px;font-weight:500;color:#1a1a1a;margin-bottom:14px;">새 검안기록</div>
+      <div style="font-size:14px;font-weight:500;color:#2c1b0f;margin-bottom:14px;">새 검안기록</div>
       <div class="form-row"><div class="form-label">검사일</div><input class="form-input" type="date" value="${today}" id="exam-date"></div>
-      <div style="font-size:13px;font-weight:600;color:#1a1a1a;margin:14px 0 6px;padding-bottom:6px;border-bottom:0.5px solid #EBEBEB;">굴절검사</div>
+      <div style="font-size:13px;font-weight:600;color:#2c1b0f;margin:14px 0 6px;padding-bottom:6px;border-bottom:0.5px solid #EBEBEB;">굴절검사</div>
       <div style="display:grid;grid-template-columns:40px 1fr 1fr 1fr 1fr 1fr;gap:6px;margin-bottom:4px;align-items:center;">
         <div></div>
         <div style="font-size:10px;color:var(--text-secondary);text-align:center;">S (구면)</div>
@@ -1020,7 +1020,7 @@ function showExamForm(){
         <input class="form-input" placeholder="1.0" id="le-va" style="padding:8px 4px;font-size:12px;text-align:center;">
       </div>
       <div class="form-row"><div class="form-label">PD (mm)</div><input class="form-input" placeholder="62" id="pd" style="max-width:120px;"></div>
-      <div style="font-size:13px;font-weight:600;color:#1a1a1a;margin:14px 0 10px;padding-bottom:6px;border-bottom:0.5px solid #EBEBEB;">양안시 검사</div>
+      <div style="font-size:13px;font-weight:600;color:#2c1b0f;margin:14px 0 10px;padding-bottom:6px;border-bottom:0.5px solid #EBEBEB;">양안시 검사</div>
       <div style="font-size:12px;font-weight:500;color:#6b6b6b;margin:8px 0 6px;">사위량</div>
       <div class="form-grid">
         <div class="form-row"><div class="form-label">원거리</div><input class="form-input" placeholder="2△ exo" id="phoria-far"></div>
@@ -1044,7 +1044,7 @@ function showExamForm(){
         <div class="form-row"><div class="form-label">양안</div><input class="form-input" placeholder="8cpm" id="fac-both"></div>
       </div>
       <div class="form-row"><div class="form-label">NPC</div><input class="form-input" placeholder="7cm" id="npc"></div>
-      <div style="font-size:13px;font-weight:600;color:#1a1a1a;margin:14px 0 10px;padding-bottom:6px;border-bottom:0.5px solid #EBEBEB;">코멘트</div>
+      <div style="font-size:13px;font-weight:600;color:#2c1b0f;margin:14px 0 10px;padding-bottom:6px;border-bottom:0.5px solid #EBEBEB;">코멘트</div>
       <textarea class="form-input" id="exam-comment" placeholder="특이사항이나 메모..." rows="3" style="resize:vertical;line-height:1.5;"></textarea>
       <button class="action-btn primary" onclick="saveExam()" style="margin-top:12px;">저장</button>
     </div>`;
@@ -1085,7 +1085,7 @@ function showExamEditForm(idx){
     <div class="card" style="margin-bottom:4px;border:0.5px solid #52c6c3;">
       <div style="font-size:13px;font-weight:500;color:#52c6c3;margin-bottom:12px;">검안기록 수정</div>
       <div class="form-row"><div class="form-label">검사일</div><input class="form-input" type="date" value="${v('date')}" id="ee-date-${idx}"></div>
-      <div style="font-size:13px;font-weight:600;color:#1a1a1a;margin:14px 0 6px;padding-bottom:6px;border-bottom:0.5px solid #EBEBEB;">굴절검사</div>
+      <div style="font-size:13px;font-weight:600;color:#2c1b0f;margin:14px 0 6px;padding-bottom:6px;border-bottom:0.5px solid #EBEBEB;">굴절검사</div>
       <div style="display:grid;grid-template-columns:40px 1fr 1fr 1fr 1fr 1fr;gap:6px;margin-bottom:4px;align-items:center;">
         <div></div><div style="font-size:10px;color:var(--text-secondary);text-align:center;">S</div>
         <div style="font-size:10px;color:var(--text-secondary);text-align:center;">C</div>
@@ -1110,7 +1110,7 @@ function showExamEditForm(idx){
         <input class="form-input" value="${v('le_va')}" id="ee-le-va-${idx}" style="padding:8px 4px;font-size:12px;text-align:center;">
       </div>
       <div class="form-row"><div class="form-label">PD (mm)</div><input class="form-input" value="${v('pd')}" id="ee-pd-${idx}" style="max-width:120px;"></div>
-      <div style="font-size:13px;font-weight:600;color:#1a1a1a;margin:14px 0 10px;padding-bottom:6px;border-bottom:0.5px solid #EBEBEB;">양안시 검사</div>
+      <div style="font-size:13px;font-weight:600;color:#2c1b0f;margin:14px 0 10px;padding-bottom:6px;border-bottom:0.5px solid #EBEBEB;">양안시 검사</div>
       <div class="form-grid">
         <div class="form-row"><div class="form-label">사위(원)</div><input class="form-input" value="${v('phoria_far')}" id="ee-phoria-far-${idx}"></div>
         <div class="form-row"><div class="form-label">사위(근)</div><input class="form-input" value="${v('phoria_near')}" id="ee-phoria-near-${idx}"></div>
@@ -1329,10 +1329,10 @@ async function showPurchaseForm(forceOpen){
   _frameItemCount=1;_lensItemCount=1;
   area.innerHTML=`
     <div class="card" style="margin-bottom:16px;">
-      <div style="font-size:14px;font-weight:500;color:#1a1a1a;margin-bottom:14px;">새 구매 내역</div>
+      <div style="font-size:14px;font-weight:500;color:#2c1b0f;margin-bottom:14px;">새 구매 내역</div>
       <div class="form-row"><div class="form-label">구매일</div><input class="form-input" type="date" value="${today}" id="p-date"></div>
       <div style="display:flex;align-items:center;justify-content:space-between;margin:14px 0 6px;padding-bottom:6px;border-bottom:0.5px solid #EBEBEB;">
-        <span style="font-size:13px;font-weight:600;color:#1a1a1a;">프레임</span>
+        <span style="font-size:13px;font-weight:600;color:#2c1b0f;">프레임</span>
       </div>
       <div id="p-frame-items-wrap">
         ${makeFrameItemHtml(0, frameBrands)}
@@ -1343,7 +1343,7 @@ async function showPurchaseForm(forceOpen){
         </button>
       </div>
       <div style="display:flex;align-items:center;justify-content:space-between;margin:14px 0 6px;padding-bottom:6px;border-bottom:0.5px solid #EBEBEB;">
-        <span style="font-size:13px;font-weight:600;color:#1a1a1a;">렌즈</span>
+        <span style="font-size:13px;font-weight:600;color:#2c1b0f;">렌즈</span>
       </div>
       <div id="p-lens-items-wrap">
         ${makeLensItemHtml(0, lensBrands)}
@@ -1353,7 +1353,7 @@ async function showPurchaseForm(forceOpen){
           <span style="font-size:16px;line-height:1;">+</span> 렌즈 추가
         </button>
       </div>
-      <div style="font-size:13px;font-weight:600;color:#1a1a1a;margin:14px 0 6px;padding-bottom:6px;border-bottom:0.5px solid #EBEBEB;">처방 도수</div>
+      <div style="font-size:13px;font-weight:600;color:#2c1b0f;margin:14px 0 6px;padding-bottom:6px;border-bottom:0.5px solid #EBEBEB;">처방 도수</div>
       <div style="display:grid;grid-template-columns:40px 1fr 1fr 1fr 1fr 1fr;gap:6px;margin-bottom:4px;align-items:center;">
         <div></div>
         <div style="font-size:10px;color:var(--text-secondary);text-align:center;">S (구면)</div>
@@ -1379,9 +1379,9 @@ async function showPurchaseForm(forceOpen){
         <input class="form-input" placeholder="62" id="p-pd2" style="padding:8px 4px;font-size:12px;text-align:center;">
       </div>
       <div style="font-size:11px;color:var(--text-hint);margin-bottom:4px;">💡 도수를 입력하면 검안기록에도 자동 저장됩니다.</div>
-      <div style="font-size:13px;font-weight:600;color:#1a1a1a;margin:14px 0 10px;padding-bottom:6px;border-bottom:0.5px solid #EBEBEB;">비고</div>
+      <div style="font-size:13px;font-weight:600;color:#2c1b0f;margin:14px 0 10px;padding-bottom:6px;border-bottom:0.5px solid #EBEBEB;">비고</div>
       <textarea class="form-input" id="p-memo" placeholder="고객 특성, 선호도, 특이사항 등 자유롭게 기록하세요..." rows="3" style="resize:vertical;line-height:1.6;"></textarea>
-      <div style="font-size:13px;font-weight:600;color:#1a1a1a;margin:14px 0 10px;padding-bottom:6px;border-bottom:0.5px solid #EBEBEB;">할인</div>
+      <div style="font-size:13px;font-weight:600;color:#2c1b0f;margin:14px 0 10px;padding-bottom:6px;border-bottom:0.5px solid #EBEBEB;">할인</div>
       <div style="font-size:11px;color:var(--text-secondary);margin-bottom:8px;">프레임과 렌즈 할인을 각각 입력하세요. 비워두면 할인 없음으로 처리됩니다.</div>
       <div style="background:#FFF8F7;border:0.5px solid #FFD5D0;border-radius:8px;padding:10px 12px;margin-bottom:8px;">
         <div style="font-size:12px;font-weight:500;color:#c41c00;margin-bottom:8px;">프레임 할인</div>
@@ -1415,7 +1415,7 @@ async function showPurchaseForm(forceOpen){
         <div style="display:none;justify-content:space-between;font-size:13px;color:#52c6c3;margin-bottom:4px;" id="p-disc-lens-row"><span>렌즈 할인</span><span id="p-disc-lens-display">—</span></div>
         <div style="display:flex;justify-content:space-between;font-size:15px;font-weight:600;border-top:0.5px solid #D0D0D0;padding-top:8px;margin-top:4px;"><span>최종 금액</span><span id="p-final">₩0</span></div>
       </div>
-      <div style="font-size:13px;font-weight:600;color:#1a1a1a;margin:14px 0 8px;">결제 수단</div>
+      <div style="font-size:13px;font-weight:600;color:#2c1b0f;margin:14px 0 8px;">결제 수단</div>
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:6px;">
         <div><div class="form-label">카드 (원)</div>
           <input class="form-input" type="number" placeholder="0" id="p-pay-card-amt" oninput="calcPayTotal()" min="0"></div>
@@ -1425,7 +1425,7 @@ async function showPurchaseForm(forceOpen){
           <input class="form-input" type="number" placeholder="0" id="p-pay-onnuri-amt" oninput="calcPayTotal()" min="0"></div>
       </div>
       <div style="font-size:11px;color:var(--text-hint);margin-bottom:2px;" id="p-pay-check"></div>
-      <div style="font-size:13px;font-weight:600;color:#1a1a1a;margin:12px 0 8px;">선금 / 미수금</div>
+      <div style="font-size:13px;font-weight:600;color:#2c1b0f;margin:12px 0 8px;">선금 / 미수금</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:4px;">
         <div><div class="form-label">선금 납입액 (원)</div>
           <input class="form-input" type="number" placeholder="0" id="p-deposit-paid" oninput="calcDepositRemaining()" min="0"></div>
@@ -2012,7 +2012,7 @@ async function showPurchaseEditForm(idx){
       </div>
       <div style="font-size:11px;min-height:16px;margin-bottom:8px;" id="pe-deposit-check-${idx}">${(p.deposit_remaining||0)>0?'<span style=color:#c41c00>미수금 ₩'+formatPrice(p.deposit_remaining)+'</span>':(p.deposit_paid||0)>0?'<span style=color:#2d5a1b>✓ 완납</span>':''}</div>
       <div class="form-row"><div class="form-label">비고</div><textarea class="form-input" id="pe-memo-${idx}" rows="2" style="resize:vertical;line-height:1.6;" placeholder="고객 특성, 선호도, 특이사항...">${p.memo||''}</textarea></div>
-      <div style="font-size:13px;font-weight:600;color:#1a1a1a;margin:14px 0 6px;padding-bottom:6px;border-bottom:0.5px solid #EBEBEB;">처방 도수</div>
+      <div style="font-size:13px;font-weight:600;color:#2c1b0f;margin:14px 0 6px;padding-bottom:6px;border-bottom:0.5px solid #EBEBEB;">처방 도수</div>
       <div style="display:grid;grid-template-columns:40px 1fr 1fr 1fr 1fr 1fr;gap:6px;margin-bottom:4px;align-items:center;">
         <div></div>
         <div style="font-size:10px;color:var(--text-secondary);text-align:center;">S (구면)</div>
@@ -4336,9 +4336,9 @@ function renderCalendar(purchases, cuMap){
   return `
   <!-- 월 이동 헤더 -->
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
-    <button onclick="moveCalMonth(-1)" style="background:none;border:0.5px solid var(--border);border-radius:8px;padding:6px 12px;font-size:18px;cursor:pointer;color:#1a1a1a;">‹</button>
+    <button onclick="moveCalMonth(-1)" style="background:none;border:0.5px solid var(--border);border-radius:8px;padding:6px 12px;font-size:18px;cursor:pointer;color:#2c1b0f;">‹</button>
     <div style="font-size:16px;font-weight:700;">${year}년 ${month+1}월</div>
-    <button onclick="moveCalMonth(1)" style="background:none;border:0.5px solid var(--border);border-radius:8px;padding:6px 12px;font-size:18px;cursor:pointer;color:#1a1a1a;">›</button>
+    <button onclick="moveCalMonth(1)" style="background:none;border:0.5px solid var(--border);border-radius:8px;padding:6px 12px;font-size:18px;cursor:pointer;color:#2c1b0f;">›</button>
   </div>
   <!-- 월 요약 -->
   <div class="stats-summary" style="margin-bottom:14px;">
@@ -4539,7 +4539,7 @@ function renderPeriod(purchases){
   const pay=calcPaySummary(filtered);
   return `
   <div class="card" style="margin-bottom:12px;">
-    <div style="font-size:13px;font-weight:500;color:#1a1a1a;margin-bottom:10px;">조회 기간</div>
+    <div style="font-size:13px;font-weight:500;color:#2c1b0f;margin-bottom:10px;">조회 기간</div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
       ${quickBtns.map(b=>`<button onclick="setPeriod('${b.from}','${b.to}')" style="flex-shrink:0;border:0.5px solid var(--border)!important;background:#fff!important;border-radius:20px!important;padding:6px 13px!important;font-size:12px!important;color:var(--text-secondary)!important;cursor:pointer!important;-webkit-appearance:none!important;">${b.label}</button>`).join('')}
     </div>
