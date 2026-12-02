@@ -392,7 +392,7 @@ async function renderHome(){
               <div style="font-size:12px;color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${[p.frame_item,p.lens_item].filter(Boolean).join(' / ')||p.item||'—'}</div>
             </div>
             <div style="text-align:right;flex-shrink:0;">
-              <div style="font-size:13px;font-weight:600;color:#52c6c3;">₩${formatPrice(finalP)}</div>
+              <div style="font-size:13px;font-weight:600;color:${finalP<0?'#e61f19':'#111111'};">${finalP<0?'-':''} ₩${formatPrice(Math.abs(finalP))}</div>
               <div style="font-size:11px;color:var(--text-hint);">${p.date}</div>
             </div>
           </div>`;
@@ -713,7 +713,7 @@ function renderInfoTab(cu){
       ${lastP.lens_item?`<div style="font-size:13px;margin-bottom:4px;"><span class="tag green">렌즈</span>${lastP.lens_item}</div>`:''}
       ${lastP.etc_item?`<div style="font-size:13px;margin-bottom:4px;"><span class="tag amber">기타</span>${lastP.etc_item}</div>`:''}
       ${!lastP.frame_item&&!lastP.lens_item&&!lastP.etc_item?`<div style="font-size:13px;color:var(--text-primary);">${lastP.item||'—'}</div>`:''}
-      <div style="font-size:14px;font-weight:600;color:#52c6c3;margin-top:6px;">₩${formatPrice(parsePrice(lastP.final_price||lastP.price))}</div>
+      <div style="font-size:14px;font-weight:600;color:${parsePrice(lastP.final_price||lastP.price)<0?'#e61f19':'#111111'};margin-top:6px;">₩${formatPrice(parsePrice(lastP.final_price||lastP.price))}</div>
     </div>`:'<div style="font-size:13px;color:var(--text-hint);padding:8px 0;">구매 내역이 없습니다.</div>'}
     <div class="section-label">최근 처방 도수</div>
     ${lastE?`<div class="card">
@@ -1238,7 +1238,7 @@ function renderPurchaseTab(cu){
           <div style="flex:1;">
             ${renderItems(p._items,p,strikeStyle)}
           </div>
-          <span style="font-size:15px;font-weight:600;color:${hasReturn?'var(--text-hint)':'#52c6c3'};margin-left:12px;flex-shrink:0;${strikeStyle}">₩${formatPrice(finalP)}</span>
+          <span style="font-size:15px;font-weight:600;color:${hasReturn?'var(--text-hint)':finalP<0?'#e61f19':'#111111'};margin-left:12px;flex-shrink:0;${strikeStyle}">${finalP<0?'-':''}₩${formatPrice(Math.abs(finalP))}</span>
         </div>
         <div style="padding-top:8px;border-top:0.5px solid #EBEBEB;font-size:12px;color:var(--text-secondary);display:flex;flex-wrap:wrap;gap:8px;${strikeStyle}">
           ${p._items&&p._items.length?p._items.map(it=>{
@@ -4326,7 +4326,7 @@ function renderCalendar(purchases, cuMap){
               <div style="font-size:13px;font-weight:500;">${cu?cu.name:'알 수 없음'}</div>
               <div style="font-size:11px;color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${items}</div>
             </div>
-            <div style="font-size:13px;font-weight:600;color:#52c6c3;flex-shrink:0;">₩${formatPrice(parsePrice(p.final_price||p.price))}</div>
+            <div style="font-size:13px;font-weight:600;color:${parsePrice(p.final_price||p.price)<0?'#e61f19':'#111111'};flex-shrink:0;">₩${formatPrice(parsePrice(p.final_price||p.price))}</div>
           </div>`;
         }).join('')}
       </div>`:'<div style="font-size:13px;color:var(--text-hint);text-align:center;padding:8px 0;">구매 내역이 없습니다.</div>'}
