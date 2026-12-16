@@ -3259,6 +3259,17 @@ function showSettingsPage(){
     <button class="action-btn" onclick="showAddProductForm('frame')">+ 프레임 상품 추가</button>
     <button class="action-btn" onclick="showAddProductForm('lens')">+ 렌즈 상품 추가</button>
     <div id="add-product-area"></div>
+    <div class="section-label" style="margin-top:14px;">상품 엑셀 일괄 등록 (렌즈·프레임)</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px;">
+      <button class="action-btn" onclick="downloadProductTemplate()" style="text-align:center;margin-bottom:0;font-size:12px;">📄 상품 템플릿 다운로드</button>
+      <button class="action-btn" onclick="downloadCurrentProducts()" style="text-align:center;margin-bottom:0;font-size:12px;">📥 현재 상품 다운로드</button>
+    </div>
+    <label class="action-btn" style="text-align:center;cursor:pointer;display:block;margin-bottom:6px;font-size:12px;">
+      📤 엑셀로 상품 일괄 등록/업데이트
+      <input type="file" accept=".xlsx,.xls" style="display:none;" onchange="importProducts(event)">
+    </label>
+    <div style="font-size:11px;color:var(--text-hint);margin:0 0 4px;padding:0 2px;">※ 템플릿의 category 칸에 lens 입력 · 같은 브랜드/상품명/옵션은 가격만 업데이트, 새 상품은 추가됩니다</div>
+    <div id="product-import-msg" style="font-size:12px;min-height:16px;margin-bottom:8px;"></div>
     <!-- 통합 액션 버튼 -->
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px;">
       <button class="action-btn" onclick="downloadInventoryExcel()" style="text-align:center;margin-bottom:0;font-size:12px;">📦 재고현황 다운로드</button>
@@ -3268,7 +3279,6 @@ function showSettingsPage(){
       </label>
     </div>
     <div style="font-size:11px;color:var(--text-hint);margin:0 0 4px;padding:0 2px;">※ 재고현황 다운로드 후 수량 수정 및 신규 상품 추가 가능</div>
-    <div id="product-import-msg" style="font-size:12px;min-height:16px;"></div>
     <div id="inventory-import-msg" style="font-size:12px;min-height:16px;margin-bottom:4px;"></div>
     <button class="action-btn" onclick="showInventoryLog()" style="text-align:center;margin-bottom:8px;font-size:12px;width:100%;">📋 입출고 이력 보기</button>
     <div id="inventory-log-area"></div>
@@ -3891,7 +3901,10 @@ function downloadProductTemplate(){
     {A:'brand 컬럼: 브랜드명을 입력하세요. (예: Kaneko Optical)'},
     {A:'name 컬럼: 상품명을 입력하세요. (예: KJ-189)'},
     {A:'option 컬럼: 컬러(프레임) 또는 굴절률(렌즈)을 입력하세요. 없으면 비워두세요.'},
-    {A:'price 컬럼: 판매 금액(숫자만)을 입력하세요. (예: 350000)'},
+    {A:'price 컬럼: 판매 금액을 입력하세요. (예: 350000)'},
+    {A:'cost 컬럼: 도매 원가를 입력하세요. (예: 150000)'},
+    {A:'※ 예시 행은 지우고 입력하세요. 같은 category·brand·name·option이 이미 있으면 price/cost만 업데이트됩니다.'},
+    {A:'※ 시트 이름은 반드시 "상품목록" 이어야 합니다.'},
   ];
   const guideWs=XLSX.utils.json_to_sheet(guideData,{header:['A'],skipHeader:true});
   guideWs['!cols']=[{wch:70}];
@@ -3948,13 +3961,16 @@ async function importProducts(event){
       // id가 있으면 업데이트, 없으면 브랜드+상품명+옵션으로 기존 상품 찾아서 업데이트, 없으면 신규 추가
       await loadProducts();
       let updated=0, inserted=0, failed=0;
+      const toNum=v=>parseInt(String(v??'').replace(/[^0-9-]/g,''))||0; // "180,000" "₩180,000" 대응
+      const keyOf=(c,b,n,o)=>[c,b||'',n,o||''].join('|');
+      const toInsert=new Map(); // 파일 내 중복 행은 마지막 값으로 1건만 등록
       for(const r of valid){
         const cat=String(r.category).trim().toLowerCase();
         const brand=String(r.brand||'').trim()||null;
         const name=String(r.name).trim();
         const option=String(r.option||'').trim()||null;
-        const price=parseInt(r.price)||0;
-        const cost=parseInt(r.cost)||0;
+        const price=toNum(r.price);
+        const cost=toNum(r.cost);
         const rowId=r.id?String(r.id).trim():null;
 
         if(rowId){
@@ -3963,15 +3979,23 @@ async function importProducts(event){
           if(error) failed++; else updated++;
         } else {
           // 브랜드+상품명+옵션으로 기존 상품 찾기
-          const existing=products.find(p=>p.category===cat&&p.brand===brand&&p.name===name&&(p.option||null)===(option||null));
+          const existing=products.find(p=>p.category===cat&&(p.brand||null)===brand&&p.name===name&&(p.option||null)===(option||null));
           if(existing){
             const {error}=await sb.from('products').update({price,cost}).eq('id',existing.id);
             if(error) failed++; else updated++;
           } else {
-            const {error}=await sb.from('products').insert({category:cat,brand,name,option,price,cost});
-            if(error) failed++; else inserted++;
+            toInsert.set(keyOf(cat,brand,name,option),{category:cat,brand,name,option,price,cost});
           }
         }
+        if(msgEl)msgEl.textContent=`처리 중... (${updated+failed}/${valid.length})`;
+      }
+      // 신규 상품은 100개씩 묶어서 한 번에 등록 (수백 개도 빠르게)
+      const newRows=[...toInsert.values()];
+      for(let i=0;i<newRows.length;i+=100){
+        const chunk=newRows.slice(i,i+100);
+        const {error}=await sb.from('products').insert(chunk);
+        if(error) failed+=chunk.length; else inserted+=chunk.length;
+        if(msgEl)msgEl.textContent=`신규 등록 중... (${Math.min(i+100,newRows.length)}/${newRows.length})`;
       }
       products=[];
       const msg=`✓ 신규 ${inserted}개 추가, ${updated}개 업데이트${failed>0?' (실패 '+failed+'개)':''}`;
