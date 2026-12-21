@@ -1757,7 +1757,7 @@ function toggleBalancePayForm(purchaseId, finalAmt, remaining){
       <div id="bp-check-${purchaseId}" style="font-size:11px;min-height:16px;margin-bottom:8px;"></div>
       <div id="bp-msg-${purchaseId}" style="font-size:12px;color:#52c6c3;min-height:16px;margin-bottom:6px;"></div>
       <div style="display:flex;gap:8px;">
-        <button onclick="saveBalancePay('${purchaseId}',${finalAmt},${remaining})" style="flex:1;padding:10px;font-size:13px;font-weight:600;color:#fff;background:#c41c00;border:none;border-radius:8px;cursor:pointer;">수납 완료</button>
+        <button id="bp-save-${purchaseId}" onclick="saveBalancePay('${purchaseId}',${finalAmt},${remaining})" style="flex:1;padding:10px;font-size:13px;font-weight:600;color:#fff;background:#c41c00;border:none;border-radius:8px;cursor:pointer;">수납 완료</button>
         <button onclick="document.getElementById('balance-pay-area-${purchaseId}').innerHTML=''" style="padding:10px 16px;font-size:13px;color:var(--text-secondary);background:#F5F5F5;border:none;border-radius:8px;cursor:pointer;">취소</button>
       </div>
     </div>`;
@@ -1782,9 +1782,12 @@ async function saveBalancePay(purchaseId, finalAmt, oldRemaining){
   const msg=document.getElementById('bp-msg-'+purchaseId);
   const sum=card+cash+onnuri;
   if(sum===0){if(msg)msg.textContent='수납 금액을 입력해주세요.';return;}
+  // 중복 클릭 방지 (잔금이 두 번 더해지는 것 방지)
+  const btn=document.getElementById('bp-save-'+purchaseId);
+  if(btn){if(btn.disabled)return;btn.disabled=true;}
   // 기존 구매건 조회
   const{data:orig,error:fetchErr}=await sb.from('purchases').select('*').eq('id',purchaseId).single();
-  if(fetchErr||!orig){if(msg)msg.textContent='구매 내역 조회 오류';return;}
+  if(fetchErr||!orig){if(msg)msg.textContent='구매 내역 조회 오류';if(btn)btn.disabled=false;return;}
   const newDepositPaid=(parsePrice(orig.deposit_paid||0))+sum;
   const newRemaining=Math.max(0,finalAmt-newDepositPaid);
   // 기존 결제 수단 금액에 누적
@@ -1796,7 +1799,7 @@ async function saveBalancePay(purchaseId, finalAmt, oldRemaining){
   // 메모에 잔금 수납 이력 추가
   const memoNote=`[잔금 ${date}: 카드${card?'₩'+formatPrice(card):'0'} / 현금${cash?'₩'+formatPrice(cash):'0'} / 온누리${onnuri?'₩'+formatPrice(onnuri):'0'}]`;
   const newMemo=orig.memo?orig.memo+'\n'+memoNote:memoNote;
-  const{error}=await sb.from('purchases').update({
+  const upd={
     deposit_paid:newDepositPaid,
     deposit_remaining:newRemaining,
     payment_card:newCard,
@@ -1804,10 +1807,15 @@ async function saveBalancePay(purchaseId, finalAmt, oldRemaining){
     payment_onnuri:newOnnuri,
     payment_method:newMethod,
     memo:newMemo,
-  }).eq('id',purchaseId);
-  if(error){if(msg)msg.textContent='저장 오류: '+error.message;return;}
-  // 화면 갱신
-  await showDetail(currentCustomer.id);
+  };
+  const{data:saved,error}=await sb.from('purchases').update(upd).eq('id',purchaseId).select();
+  if(error){if(msg)msg.textContent='저장 오류: '+error.message;if(btn)btn.disabled=false;return;}
+  if(!saved||!saved.length){if(msg)msg.textContent='저장되지 않았습니다. 다시 로그인한 뒤 시도해주세요.';if(btn)btn.disabled=false;return;}
+  // 화면 갱신 (로컬 데이터 반영 후 구매내역 탭 다시 그리기)
+  const cu=currentCustomer;
+  const local=cu?.purchases?.find(x=>x.id===purchaseId);
+  if(local)Object.assign(local,upd);
+  if(cu)renderPurchaseTab(cu);
 }
 
 async function savePurchase(){
