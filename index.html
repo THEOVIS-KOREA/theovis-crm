@@ -3737,9 +3737,9 @@ async function loadProductList(){
   // 브랜드별로 그룹핑해서 접기/펼치기 UI
   function buildGroupHtml(list, cat){
     const brands=[...new Set(list.map(p=>p.brand))];
-    return brands.map(brand=>{
+    return brands.map((brand,bi)=>{
       const items=list.filter(p=>p.brand===brand);
-      const gid='pg-'+cat+'-'+brand.replace(/[^a-z0-9]/gi,'_');
+      const gid='pg-'+cat+'-'+bi; // 한글 브랜드명도 구분되도록 순번으로 ID 생성
       const hasStock=(cat==='frame'||cat==='etc');
       const totalStock=hasStock?items.reduce((s,p)=>s+(p.stock||0),0):null;
       return `
