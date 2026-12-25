@@ -402,11 +402,18 @@ async function renderHome(){
     </div>`;
 }
 
+let _appShown=false; // 앱 화면이 이미 열려 있는지 (로그인 이벤트 중복으로 홈 화면이 초기화되는 것 방지)
 async function init(){
   const {data:{session}}=await sb.auth.getSession();
-  if(session){currentUser=session.user;showApp();}
+  if(session){currentUser=session.user;_appShown=true;showApp();}
   else showLogin();
-  sb.auth.onAuthStateChange((_,s)=>{if(s){currentUser=s.user;showApp();}else showLogin();});
+  sb.auth.onAuthStateChange((event,s)=>{
+    // 로그아웃: 로그인 화면으로
+    if(event==='SIGNED_OUT'||!s){currentUser=null;_appShown=false;showLogin();return;}
+    // 탭 재진입/토큰 갱신(TOKEN_REFRESHED, SIGNED_IN 재발생)은 화면을 건드리지 않고 사용자 정보만 최신화
+    currentUser=s.user;
+    if(!_appShown){_appShown=true;setTimeout(showApp,0);}
+  });
 }
 function showLogin(){
   document.getElementById('login-screen').style.display='flex';
@@ -3286,7 +3293,7 @@ function showSettingsPage(){
         <input type="file" accept=".xlsx,.xls" style="display:none;" onchange="importInventoryExcel(event)">
       </label>
     </div>
-    <div style="font-size:11px;color:var(--text-hint);margin:0 0 4px;padding:0 2px;">※ 재고현황 다운로드 후 수량 수정 및 신규 상품 추가 가능</div>
+    <div style="font-size:11px;color:var(--text-hint);margin:0 0 4px;padding:0 2px;">※ 재고현황 다운로드 → 프레임/기타는 '재고현황' 시트, 렌즈는 '렌즈' 시트에서 수정·신규 추가 후 다시 업로드</div>
     <div id="inventory-import-msg" style="font-size:12px;min-height:16px;margin-bottom:4px;"></div>
     <button class="action-btn" onclick="showInventoryLog()" style="text-align:center;margin-bottom:8px;font-size:12px;width:100%;">📋 입출고 이력 보기</button>
     <div id="inventory-log-area"></div>
@@ -3377,6 +3384,16 @@ async function downloadInventoryExcel(){
   const ws=XLSX.utils.aoa_to_sheet(rows);
   ws['!cols']=[{wch:36},{wch:16},{wch:24},{wch:12},{wch:12},{wch:8},{wch:8},{wch:12},{wch:12}];
   XLSX.utils.book_append_sheet(wb,ws,'재고현황');
+  // 렌즈 시트 (재고 수량 없이 상품 코드/가격만 관리)
+  const lensProds=products.filter(p=>p.category==='lens');
+  const lensRows=[
+    ['id(수정금지)','브랜드','상품명','옵션(굴절률)','판매가','도매원가'],
+    ...lensProds.map(p=>[p.id,p.brand||'',p.name||'',p.option||'',p.price||0,p.cost||0]),
+    ['','(여기에 새 렌즈 추가 가능 - id 비워두세요)','','',0,0],
+  ];
+  const lws=XLSX.utils.aoa_to_sheet(lensRows);
+  lws['!cols']=[{wch:36},{wch:16},{wch:24},{wch:14},{wch:12},{wch:12}];
+  XLSX.utils.book_append_sheet(wb,lws,'렌즈');
   const today=new Date().toISOString().split('T')[0];
   XLSX.writeFile(wb,`THEOVIS_재고현황_${today}.xlsx`);
   showToast('재고 현황 다운로드 완료!');
@@ -3389,10 +3406,13 @@ async function importInventoryExcel(event){
   if(msg){msg.style.color='var(--text-hint)';msg.textContent='파일 읽는 중...';}
   const ab=await file.arrayBuffer();
   const wb=XLSX.read(ab,{type:'array'});
-  const ws=wb.Sheets[wb.SheetNames[0]];
-  const rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});
-  if(rows.length<2){if(msg){msg.style.color='#52c6c3';msg.textContent='데이터가 없습니다.';}return;}
-  const header=rows[0].map(h=>String(h).trim());
+  // 재고(프레임/기타) 시트 = '렌즈'가 아닌 첫 시트, 렌즈 시트 = '렌즈'
+  const stockSheetName=wb.Sheets['재고현황']?'재고현황':wb.SheetNames.find(n=>n!=='렌즈');
+  const ws=stockSheetName?wb.Sheets[stockSheetName]:null;
+  const lensWs=wb.Sheets['렌즈'];
+  const rows=ws?XLSX.utils.sheet_to_json(ws,{header:1,defval:''}):[];
+  if(rows.length<2&&!lensWs){if(msg){msg.style.color='#52c6c3';msg.textContent='데이터가 없습니다.';}return;}
+  const header=(rows[0]||[]).map(h=>String(h).trim());
   // 헤더 매핑
   const col=key=>header.findIndex(h=>h.replace('(수정금지)','').trim()===key);
   const idIdx=col('id');
@@ -3404,11 +3424,12 @@ async function importInventoryExcel(event){
   const minIdx=col('최소재고');
   const priceIdx=col('판매가');
   const costIdx=col('도매원가');
-  if(stockIdx<0){
+  if(stockIdx<0&&!lensWs){
     if(msg){msg.style.color='#52c6c3';msg.textContent='올바른 형식의 파일이 아닙니다. 재고현황 다운로드 파일을 사용해주세요.';}
     return;
   }
-  const dataRows=rows.slice(1).filter(r=>{
+  if(!products||!products.length)await loadProducts();
+  const dataRows=(stockIdx<0?[]:rows.slice(1)).filter(r=>{
     // 안내 문구 행 제외
     const brand=String(r[brandIdx]||'').trim();
     return brand&&!brand.startsWith('(여기에');
@@ -3462,6 +3483,53 @@ async function importInventoryExcel(event){
         });
       }
       inserted++;
+    }
+  }
+  // ── 렌즈 시트 처리 (재고 없이 브랜드/상품명/굴절률/가격/원가만) ──
+  if(lensWs){
+    const lrows=XLSX.utils.sheet_to_json(lensWs,{header:1,defval:''});
+    if(lrows.length>=2){
+      const lh=lrows[0].map(h=>String(h).replace('(수정금지)','').trim());
+      const lc=k=>lh.findIndex(h=>h===k||h.startsWith(k));
+      const iId=lc('id'),iB=lc('브랜드'),iN=lc('상품명'),iO=lc('옵션'),iP=lc('판매가'),iC=lc('도매원가');
+      const num=v=>parseInt(String(v??'').replace(/[^0-9-]/g,''))||0; // "180,000" 대응
+      const cell=(r,i)=>i>=0?String(r[i]??'').trim():'';
+      const newLens=new Map();
+      if(msg){msg.style.color='var(--text-hint)';msg.textContent='렌즈 처리 중...';}
+      for(const r of lrows.slice(1)){
+        const id=cell(r,iId),brand=cell(r,iB),name=cell(r,iN),opt=cell(r,iO);
+        if(brand.startsWith('(여기에'))continue;
+        const hasPrice=cell(r,iP)!=='',hasCost=cell(r,iC)!=='';
+        if(id){
+          const u={option:opt||null};
+          if(brand)u.brand=brand;
+          if(name)u.name=name;
+          if(hasPrice)u.price=num(r[iP]);
+          if(hasCost)u.cost=num(r[iC]);
+          const {error}=await sb.from('products').update(u).eq('id',id);
+          if(error)errors++;else updated++;
+        } else {
+          if(!brand||!name)continue;
+          const ex=products.find(p=>p.category==='lens'&&(p.brand||'')===brand&&p.name===name&&(p.option||'')===opt);
+          if(ex){
+            const u={};
+            if(hasPrice)u.price=num(r[iP]);
+            if(hasCost)u.cost=num(r[iC]);
+            if(Object.keys(u).length){
+              const {error}=await sb.from('products').update(u).eq('id',ex.id);
+              if(error)errors++;else updated++;
+            }
+          } else {
+            newLens.set([brand,name,opt].join('|'),{category:'lens',brand,name,option:opt||null,price:num(r[iP]),cost:num(r[iC])});
+          }
+        }
+      }
+      const arr=[...newLens.values()];
+      for(let i=0;i<arr.length;i+=100){
+        const chunk=arr.slice(i,i+100);
+        const {error}=await sb.from('products').insert(chunk);
+        if(error)errors+=chunk.length;else inserted+=chunk.length;
+      }
     }
   }
   await loadProducts();
