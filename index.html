@@ -4317,9 +4317,22 @@ async function showStatsPage(){
   setNav(true,'매출 통계','',null);
   ['home','customers','alarm','stats'].forEach(t=>{const el=document.getElementById('btab-'+t);if(el)el.classList.toggle('active',t==='stats');});
   document.getElementById('main-content').innerHTML='<div class="spinner"></div>';
-  const [{data:purchases},{data:cuData}]=await Promise.all([
-    sb.from('purchases').select('*').order('date',{ascending:true}),
-    sb.from('customers').select('id,name,gender,phone').order('name')
+  // 구매내역은 1000건씩 끊어서 전부 불러옴 (1000건 넘어도 통계가 잘리지 않게), 상품(원가 계산용)도 함께 준비
+  const fetchAllPurchases=async()=>{
+    let all=[],from=0;
+    while(true){
+      const {data,error}=await sb.from('purchases').select('*').order('date',{ascending:true}).order('id',{ascending:true}).range(from,from+999);
+      if(error||!data)break;
+      all=all.concat(data);
+      if(data.length<1000)break;
+      from+=1000;
+    }
+    return all;
+  };
+  const [purchases,{data:cuData}]=await Promise.all([
+    fetchAllPurchases(),
+    sb.from('customers').select('id,name,gender,phone').order('name').range(0,4999),
+    loadProducts()
   ]);
   const cuMap={};(cuData||[]).forEach(c=>{cuMap[c.id]=c;});
   _statsData={purchases:purchases||[],cuMap};
@@ -4757,24 +4770,28 @@ function renderMargin(purchases){
   }
 
   // 그룹별 집계
+  // 원가: 월 정산과 같은 기준 (현재 등록된 상품 원가 x 수량, 환불/교환반납은 원가 차감)
+  const _pidx=_buildProductIndex();
+  const _cinfo=new Map();
+  filtered.forEach(p=>{_cinfo.set(p,_purchaseCost(p,_pidx));});
   const groups={};
   filtered.forEach(p=>{
     const k=groupKey(p);if(!k)return;
     if(!groups[k])groups[k]={sales:0,cost:0,cnt:0,noCost:0};
     const sales=parsePrice(p.final_price||p.price);
-    const cost=parsePrice(p.cost_total||0);
+    const ci=_cinfo.get(p);
     groups[k].sales+=sales;
-    groups[k].cost+=cost;
+    groups[k].cost+=ci.cost;
     groups[k].cnt+=1;
-    if(!p.cost_total) groups[k].noCost+=1;
+    if(ci.missing) groups[k].noCost+=1;
   });
 
   const keys=Object.keys(groups).sort().reverse().slice(0,24);
   const totalSales=filtered.reduce((s,p)=>s+parsePrice(p.final_price||p.price),0);
-  const totalCost=filtered.reduce((s,p)=>s+parsePrice(p.cost_total||0),0);
+  const totalCost=filtered.reduce((s,p)=>s+_cinfo.get(p).cost,0);
   const totalMargin=totalSales-totalCost;
-  const totalMarginRate=totalSales>0?Math.round(totalMargin/totalSales*100):0;
-  const noCostCnt=filtered.filter(p=>!p.cost_total).length;
+  const totalMarginRate=totalSales>0?Math.round(totalMargin/totalSales*1000)/10:0;
+  const noCostCnt=filtered.filter(p=>_cinfo.get(p).missing).length;
 
   function marginColor(rate){ return rate>=50?'#2d5a1b':rate>=30?'#7a4800':'#c41c00'; }
 
@@ -4800,7 +4817,7 @@ function renderMargin(purchases){
         <div style="font-size:15px;font-weight:600;color:${marginColor(totalMarginRate)};">${totalMarginRate}%</div>
       </div>
     </div>
-    ${noCostCnt>0?`<div style="font-size:11px;color:var(--text-hint);margin-top:6px;">⚠ 원가 미등록 ${noCostCnt}건 포함 (해당 건 원가=0 처리)</div>`:''}
+    ${noCostCnt>0?`<div style="font-size:11px;color:var(--text-hint);margin-top:6px;">⚠ 원가를 확인할 수 없는 ${noCostCnt}건 포함 (상품 코드 미연결·원가 미등록 상품은 원가 0원 처리, 월 정산 탭에서 품목 확인 가능)</div>`:''}
   </div>
   <div class="card">
     <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:0;margin-bottom:4px;padding-bottom:8px;border-bottom:0.5px solid #EBEBEB;">
@@ -4812,7 +4829,7 @@ function renderMargin(purchases){
     ${keys.length?keys.map(k=>{
       const g=groups[k];
       const margin=g.sales-g.cost;
-      const rate=g.sales>0?Math.round(margin/g.sales*100):0;
+      const rate=g.sales>0?Math.round(margin/g.sales*1000)/10:0;
       return `<div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:0;padding:9px 0;border-bottom:0.5px solid #EBEBEB;">
         <div style="font-size:12px;color:var(--text-secondary);">${groupLabel(k)}</div>
         <div style="font-size:12px;font-weight:500;text-align:right;">₩${formatPrice(g.sales)}</div>
@@ -4875,49 +4892,128 @@ async function fetchPurchasesOfMonth(month){
   return all;
 }
 
+// ── 상품 매칭 / 원가 공통 로직 (월 정산 & 원가/마진 탭이 같은 기준을 쓰도록) ──
+function _normName(s){return String(s??'').replace(/\s+/g,' ').trim().toLowerCase();}
+// 공백·대소문자·소수점 끝자리 0(1.60=1.6) 차이를 무시하는 비교용 키
+function _squash(s){return _normName(s).replace(/(\d+)\.(\d*?)0+(?=\s|$)/g,(m,a,b)=>b?a+'.'+b:a).replace(/\s+/g,'');}
+function _buildProductIndex(){
+  const idx={exact:{},squash:{},any:{}};
+  (products||[]).forEach(p=>{
+    const k=_settleKey(p),c=p.category||'etc';
+    if(!idx.exact[c]){idx.exact[c]={};idx.squash[c]={};}
+    const n=_normName(k),s=_squash(k);
+    if(!idx.exact[c][n])idx.exact[c][n]=p;
+    if(!idx.squash[c][s])idx.squash[c][s]=p;
+    if(!idx.any[s])idx.any[s]=p;
+  });
+  return idx;
+}
+function _matchProduct(cat,name,idx){
+  if(!name)return null;
+  return idx.exact[cat]?.[_normName(name)]||idx.squash[cat]?.[_squash(name)]||idx.any[_squash(name)]||null;
+}
+function _suggestProduct(cat,name){
+  const tok=s=>new Set(String(s).toLowerCase().split(/[\s\/\-_]+/).filter(Boolean));
+  const a=tok(name);let best=null,bs=0;
+  (products||[]).forEach(p=>{
+    if(p.category!==cat)return;
+    const b=tok(_settleKey(p));let inter=0;a.forEach(t=>{if(b.has(t))inter++;});
+    const sc=inter/Math.max(1,new Set([...a,...b]).size);
+    if(sc>bs){bs=sc;best=p;}
+  });
+  return bs>=0.5?best:null;
+}
+function _isReturnRow(p){const m=p.memo||'';return m.startsWith('[환불]')||m.startsWith('[교환반납]');}
+// 구매 1건의 원가 (판매 = +, 환불/교환반납 = -)
+function _purchaseCost(p,idx){
+  const isRet=_isReturnRow(p);
+  let cost=0,missing=false,found=false;
+  [['frame',p.frame_item,1],['frame',p.frame_item_b,1],
+   ['lens',p.lens_item,parseFloat(p.lens_qty_a||1)||1],['lens',p.lens_item_b,parseFloat(p.lens_qty_b||1)||1]].forEach(([cat,name,qty])=>{
+    if(!name)return;
+    found=true;
+    const pr=_matchProduct(cat,name,idx);
+    if(!pr||!(pr.cost>0))missing=true;
+    cost+=(pr?.cost||0)*qty;
+  });
+  if(!found){ // 품목 정보가 없는 옛 데이터는 저장된 원가를 사용
+    return {cost:isRet?0:parsePrice(p.cost_total||0),missing:false};
+  }
+  return {cost:isRet?-cost:cost,missing};
+}
+
 function buildSettlement(rows,cuMap){
-  const idx={frame:{},lens:{}};
-  (products||[]).forEach(p=>{if(idx[p.category])idx[p.category][_settleKey(p)]=p;});
+  const idx=_buildProductIndex();
   const agg={frame:{},lens:{}};
   const details=[],unresolved=[];
-  const add=(cat,name,qty,amt,isRet,p,kindLabel)=>{
-    const prod=idx[cat][name]||null;
-    const brand=prod?(prod.brand||'(브랜드 없음)'):'미분류';
-    const key=brand+'||'+name;
-    const a=agg[cat][key]||(agg[cat][key]={brand,name,prod,sold:0,ret:0,soldAmt:0,retAmt:0,soldCost:0,retCost:0});
-    const cost=(prod?.cost||0)*qty;
-    if(isRet){a.ret+=qty;a.retAmt+=amt;a.retCost+=cost;}
-    else{a.sold+=qty;a.soldAmt+=amt;a.soldCost+=cost;}
-    details.push({date:p.date,customer:cuMap[p.customer_id]?.name||'알 수 없음',cat:cat==='frame'?'프레임':'렌즈',kind:kindLabel,brand,name,qty,amt,cost});
-  };
-  let actualSales=0;
+  let actualSales=0,extraCost=0;
   rows.forEach(p=>{
     const memo=p.memo||'';
-    actualSales+=parsePrice(p.final_price||p.price);
-    const isRet=memo.startsWith('[환불]')||memo.startsWith('[교환반납]');
+    const finalP=parsePrice(p.final_price||p.price);
+    actualSales+=finalP;
+    const isRet=_isReturnRow(p);
     const kindLabel=memo.startsWith('[환불]')?'환불':memo.startsWith('[교환반납]')?'교환반납':memo.startsWith('[교환]')?'교환출고':'판매';
-    let found=false;
+    const items=[];
     [['frame',p.frame_item,1,p.frame_price],
      ['frame',p.frame_item_b,1,p.frame_price_b],
      ['lens',p.lens_item,parseFloat(p.lens_qty_a||1)||1,p.lens_price],
      ['lens',p.lens_item_b,parseFloat(p.lens_qty_b||1)||1,p.lens_price_b]].forEach(([cat,name,qty,price])=>{
       if(!name)return;
-      found=true;
-      add(cat,name,qty,Math.abs(parsePrice(price||0))*qty,isRet,p,kindLabel);
+      items.push({cat,name,qty,list:Math.abs(parsePrice(price||0))*qty,net:0});
     });
-    if(isRet&&!found){
-      unresolved.push({date:p.date,customer:cuMap[p.customer_id]?.name||'알 수 없음',amount:parsePrice(p.final_price||p.price),memo});
+    if(!items.length){
+      if(isRet)unresolved.push({date:p.date,customer:cuMap[p.customer_id]?.name||'알 수 없음',amount:finalP,memo});
+      else extraCost+=parsePrice(p.cost_total||0);
+      return;
     }
+    const listTotal=items.reduce((s,i)=>s+i.list,0);
+    if(isRet){
+      // 환불/교환반납: 실제 환불 금액을 품목 정가 비율로 나눔
+      const refund=Math.abs(finalP);
+      items.forEach(i=>{i.net=listTotal>0?(refund>0?refund*i.list/listTotal:i.list):0;});
+    }else{
+      // 판매: 프레임/렌즈 할인(정률·정액·추가할인)을 각 품목에 반영
+      const fList=items.filter(i=>i.cat==='frame').reduce((s,i)=>s+i.list,0);
+      const lList=items.filter(i=>i.cat==='lens').reduce((s,i)=>s+i.list,0);
+      const dfv=parseInt(p.discount_frame_value||0)||0,dfx=parseInt(p.discount_frame_extra||0)||0;
+      const dlv=parseInt(p.discount_lens_value||0)||0,dlx=parseInt(p.discount_lens_extra||0)||0;
+      const fd=(dfv>0?(p.discount_frame_type==='percent'?Math.round(fList*dfv/100):dfv):0)+dfx;
+      const ld=(dlv>0?(p.discount_lens_type==='percent'?Math.round(lList*dlv/100):dlv):0)+dlx;
+      if(Math.abs((listTotal-fd-ld)-finalP)<=1){
+        items.forEach(i=>{
+          const L=i.cat==='frame'?fList:lList,D=i.cat==='frame'?fd:ld;
+          i.net=L>0?i.list*(1-D/L):0;
+        });
+      }else{ // 할인 항목이 맞지 않는 옛 데이터: 실결제금액 비율로 배분
+        const ratio=listTotal>0?finalP/listTotal:0;
+        items.forEach(i=>{i.net=i.list*ratio;});
+      }
+    }
+    items.forEach(i=>{
+      const prod=_matchProduct(i.cat,i.name,idx);
+      const brand=prod?(prod.brand||'(브랜드 없음)'):'미분류';
+      const key=prod?'p:'+prod.id:'n:'+_squash(i.name);
+      const a=agg[i.cat][key]||(agg[i.cat][key]={brand,name:prod?_settleKey(prod):i.name,prod,
+        suggest:prod?null:_suggestProduct(i.cat,i.name),sold:0,ret:0,soldList:0,soldNet:0,retNet:0,soldCost:0,retCost:0});
+      const cost=(prod?.cost||0)*i.qty;
+      if(isRet){a.ret+=i.qty;a.retNet+=i.net;a.retCost+=cost;}
+      else{a.sold+=i.qty;a.soldList+=i.list;a.soldNet+=i.net;a.soldCost+=cost;}
+      details.push({date:p.date,customer:cuMap[p.customer_id]?.name||'알 수 없음',cat:i.cat==='frame'?'프레임':'렌즈',kind:kindLabel,brand,name:i.name,qty:i.qty,list:i.list,net:i.net,cost});
+    });
   });
   const sortArr=o=>Object.values(o).sort((a,b)=>(a.brand==='미분류')-(b.brand==='미분류')||a.brand.localeCompare(b.brand,'ko')||a.name.localeCompare(b.name,'ko'));
-  const out={frame:sortArr(agg.frame),lens:sortArr(agg.lens),details,unresolved,actualSales};
+  const out={frame:sortArr(agg.frame),lens:sortArr(agg.lens),details,unresolved,actualSales,extraCost};
+  const zero=()=>({sold:0,ret:0,soldList:0,soldNet:0,retNet:0,soldCost:0,retCost:0});
   ['frame','lens'].forEach(c=>{
-    const t={sold:0,ret:0,soldAmt:0,retAmt:0,soldCost:0,retCost:0};
+    const t=zero();
     out[c].forEach(a=>{for(const k in t)t[k]+=a[k];});
     out[c+'Total']=t;
   });
-  out.noCost=[...out.frame,...out.lens].filter(a=>!a.prod||!(a.prod.cost>0)).length;
-  out.unmatched=[...out.frame,...out.lens].filter(a=>!a.prod).length;
+  const all=[...out.frame,...out.lens];
+  out.unmatched=all.filter(a=>!a.prod).length;
+  out.noCost=all.filter(a=>a.prod&&!(a.prod.cost>0)).length;
+  out.itemsNet=out.frameTotal.soldNet-out.frameTotal.retNet+out.lensTotal.soldNet-out.lensTotal.retNet;
+  out.itemsCost=out.frameTotal.soldCost-out.frameTotal.retCost+out.lensTotal.soldCost-out.lensTotal.retCost;
   return out;
 }
 
@@ -4966,41 +5062,52 @@ async function loadSettlement(){
 }
 
 function renderSettlementBody(r){
-  const W=v=>'₩'+formatPrice(v);
+  const W=v=>'₩'+formatPrice(Math.round(v));
+  const pct=(a,b)=>b>0?(Math.round(a/b*1000)/10)+'%':'-';
   const net=t=>t.sold-t.ret;
-  const netAmt=t=>t.soldAmt-t.retAmt;
-  const netCost=t=>t.soldCost-t.retCost;
-  const totCost=netCost(r.frameTotal)+netCost(r.lensTotal);
-  const realMargin=r.actualSales-totCost;
-  const rate=r.actualSales>0?Math.round(realMargin/r.actualSales*1000)/10:0;
+  const totCost=r.itemsCost+r.extraCost;
+  const margin=r.actualSales-totCost;
+  const fl=r.frameTotal,ll=r.lensTotal;
+  const soldList=fl.soldList+ll.soldList,soldNet=fl.soldNet+ll.soldNet,retNet=fl.retNet+ll.retNet;
+  const disc=soldList-soldNet;
+  const other=r.actualSales-r.itemsNet;
   const line=(label,val,color)=>`<div style="display:flex;justify-content:space-between;padding:5px 0;font-size:13px;"><span style="color:var(--text-secondary);">${label}</span><span style="font-weight:600;${color?'color:'+color+';':''}">${val}</span></div>`;
   const summary=`<div class="card" style="margin-bottom:12px;">
-    ${line('프레임 순판매',`${_fq(net(r.frameTotal))}개 <span style="font-weight:400;color:var(--text-hint);">(판매 ${_fq(r.frameTotal.sold)} · 환불 ${_fq(r.frameTotal.ret)})</span>`)}
-    ${line('렌즈 순판매',`${_fq(net(r.lensTotal))}세트 <span style="font-weight:400;color:var(--text-hint);">(판매 ${_fq(r.lensTotal.sold)} · 환불 ${_fq(r.lensTotal.ret)})</span>`)}
+    ${line('프레임 순판매',`${_fq(net(fl))}개 <span style="font-weight:400;color:var(--text-hint);">(판매 ${_fq(fl.sold)} · 환불 ${_fq(fl.ret)})</span>`)}
+    ${line('렌즈 순판매',`${_fq(net(ll))}세트 <span style="font-weight:400;color:var(--text-hint);">(판매 ${_fq(ll.sold)} · 환불 ${_fq(ll.ret)})</span>`)}
     <div style="border-top:0.5px solid #EBEBEB;margin:6px 0;"></div>
-    ${line('실매출 (할인·환불 반영)',W(r.actualSales))}
-    ${line('원가 (순판매 기준)',W(totCost))}
-    ${line('마진 (실매출 − 원가)',W(realMargin)+` <span style="font-weight:400;color:var(--text-hint);">${rate}%</span>`,realMargin<0?'#e61f19':'#111111')}
+    ${line('판매 정가 합계',W(soldList))}
+    ${line('할인',`-${W(disc)} <span style="font-weight:400;color:var(--text-hint);">${pct(disc,soldList)}</span>`,disc>0?'#7a4800':'')}
+    ${line('환불·교환반납',`-${W(retNet)}`,retNet>0?'#e61f19':'')}
+    ${Math.abs(other)>1?line('품목 외 금액',W(other)):''}
+    ${line('실매출',W(r.actualSales))}
+    ${line('원가',W(totCost))}
+    ${line('마진 (실매출 − 원가)',W(margin)+` <span style="font-weight:400;color:var(--text-hint);">${pct(margin,r.actualSales)}</span>`,margin<0?'#e61f19':'#111111')}
   </div>`;
   const warns=[];
   if(r.unresolved.length)warns.push(`품목이 지정되지 않은 환불/교환반납 ${r.unresolved.length}건(₩${formatPrice(Math.abs(r.unresolved.reduce((s,u)=>s+u.amount,0)))})은 수량에 반영되지 않았어요. 엑셀의 "확인필요" 시트에서 확인하세요.`);
-  if(r.unmatched)warns.push(`상품 코드와 연결되지 않은 ${r.unmatched}개 품목은 "미분류"로 표시돼요. (이름이 바뀌었거나 삭제된 상품)`);
-  if(r.noCost-r.unmatched>0)warns.push(`원가가 등록되지 않은 상품 ${r.noCost-r.unmatched}개는 원가 0원으로 계산돼요.`);
+  if(r.unmatched)warns.push(`상품 코드와 연결되지 않은 ${r.unmatched}개 품목은 "미분류"로 표시되고 원가는 0원이에요. (판매 화면에서 직접 입력했거나, 이름이 바뀌었거나 삭제된 상품)`);
+  if(r.noCost)warns.push(`원가가 등록되지 않은 상품 ${r.noCost}개는 원가 0원으로 계산돼요.`);
   const warnHtml=warns.length?`<div style="background:#FFF8E8;border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:12px;color:#7a4800;line-height:1.6;">${warns.map(w=>'⚠ '+_esc(w)).join('<br>')}</div>`:'';
 
   const section=(title,list,cat)=>{
     if(!list.length)return `<div class="section-label">${title}</div><div class="card"><div style="font-size:13px;color:var(--text-hint);padding:8px 0;">판매 내역이 없습니다.</div></div>`;
     const brands=[...new Set(list.map(a=>a.brand))];
-    const qtyHtml=(a)=>`판매 ${_fq(a.sold)} · <span style="color:${a.ret>0?'#e61f19':'inherit'};">환불 ${_fq(a.ret)}</span> · 순 ${_fq(a.sold-a.ret)}`;
-    const moneyHtml=(a)=>{const m=(a.soldAmt-a.retAmt)-(a.soldCost-a.retCost);return `매출 ${W(a.soldAmt-a.retAmt)} · 원가 ${W(a.soldCost-a.retCost)} · 마진 <span style="color:${m<0?'#e61f19':'inherit'};">${W(m)}</span>`;};
+    const qtyHtml=a=>`판매 ${_fq(a.sold)} · <span style="color:${a.ret>0?'#e61f19':'inherit'};">환불 ${_fq(a.ret)}</span> · 순 ${_fq(a.sold-a.ret)}`;
+    const moneyHtml=a=>{
+      const rev=a.soldNet-a.retNet,cost=a.soldCost-a.retCost,m=rev-cost,d=a.soldList-a.soldNet;
+      return `<div>실매출 ${W(rev)}${d>0?` <span style="color:#7a4800;">(할인 ${W(d)} · ${pct(d,a.soldList)})</span>`:''}</div>
+        <div>원가 ${W(cost)} · 마진 <span style="color:${m<0?'#e61f19':'inherit'};">${W(m)}</span> (${pct(m,rev)})</div>`;
+    };
     const html=brands.map(b=>{
       const items=list.filter(a=>a.brand===b);
-      const sub=items.reduce((s,a)=>{for(const k in s)s[k]+=a[k];return s;},{sold:0,ret:0,soldAmt:0,retAmt:0,soldCost:0,retCost:0});
+      const sub=items.reduce((s,a)=>{for(const k in s)s[k]+=a[k];return s;},{sold:0,ret:0,soldList:0,soldNet:0,retNet:0,soldCost:0,retCost:0});
       const rowsHtml=items.map(a=>{
         const label=a.prod?[a.prod.name,a.prod.option].filter(Boolean).join(' '):a.name;
-        const stock=cat==='frame'?`<span style="font-size:11px;font-weight:600;padding:1px 7px;border-radius:99px;background:#F0F4F8;color:#44525f;margin-left:6px;white-space:nowrap;">재고 ${a.prod?(a.prod.stock||0):'-'}</span>`:'';
+        const stock=cat==='frame'&&a.prod?`<span style="font-size:11px;font-weight:600;padding:1px 7px;border-radius:99px;background:#F0F4F8;color:#44525f;margin-left:6px;white-space:nowrap;">재고 ${a.prod.stock||0}</span>`:'';
+        const hint=a.prod?'':`<div style="font-size:11px;color:#7a4800;margin-top:2px;">${a.suggest?'비슷한 등록 상품: '+_esc(_settleKey(a.suggest))+' (이름이 달라 연결 안 됨)':'등록된 상품 없음 (직접입력 또는 삭제된 상품)'}</div>`;
         return `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:8px 12px;border-top:0.5px solid #EBEBEB;">
-          <div style="min-width:0;font-size:13px;word-break:break-all;">${_esc(label)}${stock}</div>
+          <div style="min-width:0;font-size:13px;word-break:break-all;">${_esc(label)}${stock}${hint}</div>
           <div style="text-align:right;flex-shrink:0;">
             <div style="font-size:13px;font-weight:600;">${qtyHtml(a)}</div>
             <div style="font-size:11px;color:var(--text-hint);">${moneyHtml(a)}</div>
@@ -5016,7 +5123,7 @@ function renderSettlementBody(r){
     }).join('');
     return `<div class="section-label">${title}</div><div class="card" style="padding:10px;">${html}</div>`;
   };
-  const foot=`<div style="font-size:11px;color:var(--text-hint);line-height:1.6;padding:2px 2px 0;">※ 품목별 금액은 할인 전 판매가 기준이고, 원가는 현재 등록된 상품 원가 기준이에요. 상단 실매출은 할인·환불이 반영된 실제 금액이에요.<br>※ 재고는 현재 시점 수량이에요. (프레임: 이번 달 순판매와 입출고 이력 비교용)</div>`;
+  const foot=`<div style="font-size:11px;color:var(--text-hint);line-height:1.6;padding:2px 2px 0;">※ 품목별 실매출은 할인과 환불이 반영된 금액이에요. 원가는 현재 등록된 상품 원가 기준이며, 원가/마진 탭과 같은 기준으로 계산돼요.<br>※ 재고는 현재 시점 수량이에요. (프레임: 이번 달 순판매와 입출고 이력 비교용)</div>`;
   if(!r.count)return summary+'<div style="font-size:13px;color:var(--text-hint);text-align:center;padding:20px 0;">해당 월의 판매 내역이 없습니다.</div>';
   return summary+warnHtml+section('프레임 정산',r.frame,'frame')+section('렌즈 정산',r.lens,'lens')+foot;
 }
@@ -5026,40 +5133,47 @@ function downloadSettlementExcel(){
   if(!r||r.month!==_settleMonth){alert('정산 데이터를 불러오는 중입니다. 잠시 후 다시 눌러주세요.');return;}
   if(!r.count){alert('해당 월의 판매 내역이 없습니다.');return;}
   const wb=XLSX.utils.book_new();
+  const rate=(m,rev)=>rev>0?Math.round(m/rev*1000)/10:'';
+  const row=(a,label,withStock)=>{
+    const rev=a.soldNet-a.retNet,cost=a.soldCost-a.retCost,m=rev-cost;
+    const o={'브랜드':label.brand,'품목':label.name,'판매수량':a.sold,'환불수량':a.ret,'순판매수량':a.sold-a.ret};
+    if(withStock)o['현재재고']=label.stock;
+    o['정가합계(원)']=Math.round(a.soldList);o['할인액(원)']=Math.round(a.soldList-a.soldNet);
+    o['할인율(%)']=a.soldList>0?Math.round((a.soldList-a.soldNet)/a.soldList*1000)/10:0;
+    o['환불금액(원)']=Math.round(a.retNet);o['실매출(원)']=Math.round(rev);
+    o['원가(원)']=Math.round(cost);o['마진(원)']=Math.round(m);o['마진율(%)']=rate(m,rev);
+    return o;
+  };
   const mk=(list,withStock)=>{
-    const rows=list.map(a=>{
-      const o={'브랜드':a.brand,'품목':a.prod?[a.prod.name,a.prod.option].filter(Boolean).join(' '):a.name,'판매수량':a.sold,'환불수량':a.ret,'순판매수량':a.sold-a.ret};
-      if(withStock)o['현재재고']=a.prod?(a.prod.stock||0):'';
-      o['판매가합계(원)']=a.soldAmt;o['환불금액(원)']=a.retAmt;o['순매출(원)']=a.soldAmt-a.retAmt;
-      o['원가(원)']=a.soldCost-a.retCost;o['마진(원)']=(a.soldAmt-a.retAmt)-(a.soldCost-a.retCost);
-      return o;
-    });
-    const t=list.reduce((s,a)=>{for(const k in s)s[k]+=a[k];return s;},{sold:0,ret:0,soldAmt:0,retAmt:0,soldCost:0,retCost:0});
-    const tot={'브랜드':'합계','품목':'','판매수량':t.sold,'환불수량':t.ret,'순판매수량':t.sold-t.ret};
-    if(withStock)tot['현재재고']='';
-    tot['판매가합계(원)']=t.soldAmt;tot['환불금액(원)']=t.retAmt;tot['순매출(원)']=t.soldAmt-t.retAmt;
-    tot['원가(원)']=t.soldCost-t.retCost;tot['마진(원)']=(t.soldAmt-t.retAmt)-(t.soldCost-t.retCost);
-    rows.push(tot);
+    const rows=list.map(a=>row(a,{brand:a.brand,name:a.prod?[a.prod.name,a.prod.option].filter(Boolean).join(' '):a.name,stock:a.prod?(a.prod.stock||0):''},withStock));
+    const t=list.reduce((s,a)=>{for(const k in s)s[k]+=a[k];return s;},{sold:0,ret:0,soldList:0,soldNet:0,retNet:0,soldCost:0,retCost:0});
+    rows.push(row(t,{brand:'합계',name:'',stock:''},withStock));
     return rows;
   };
   const sheet=(rows,widths)=>{const ws=XLSX.utils.json_to_sheet(rows);ws['!cols']=widths.map(w=>({wch:w}));return ws;};
-  // 요약
-  const net=t=>t.sold-t.ret, cost=t=>t.soldCost-t.retCost;
-  const totCost=cost(r.frameTotal)+cost(r.lensTotal);
+  const fl=r.frameTotal,ll=r.lensTotal;
+  const totCost=r.itemsCost+r.extraCost,margin=r.actualSales-totCost;
+  const soldList=fl.soldList+ll.soldList,soldNet=fl.soldNet+ll.soldNet,retNet=fl.retNet+ll.retNet;
   const summary=[
     {'항목':'정산 월','값':r.month},
-    {'항목':'프레임 판매 / 환불 / 순판매','값':`${r.frameTotal.sold} / ${r.frameTotal.ret} / ${net(r.frameTotal)}`},
-    {'항목':'렌즈 판매 / 환불 / 순판매','값':`${r.lensTotal.sold} / ${r.lensTotal.ret} / ${net(r.lensTotal)}`},
-    {'항목':'실매출(할인·환불 반영, 원)','값':r.actualSales},
-    {'항목':'원가(순판매 기준, 원)','값':totCost},
-    {'항목':'마진(실매출-원가, 원)','값':r.actualSales-totCost},
-    {'항목':'비고','값':'품목별 금액은 할인 전 판매가 기준, 원가는 현재 등록된 상품 원가 기준'},
+    {'항목':'프레임 판매 / 환불 / 순판매','값':`${fl.sold} / ${fl.ret} / ${fl.sold-fl.ret}`},
+    {'항목':'렌즈 판매 / 환불 / 순판매','값':`${ll.sold} / ${ll.ret} / ${ll.sold-ll.ret}`},
+    {'항목':'판매 정가 합계(원)','값':Math.round(soldList)},
+    {'항목':'할인액(원)','값':Math.round(soldList-soldNet)},
+    {'항목':'할인율(%)','값':soldList>0?Math.round((soldList-soldNet)/soldList*1000)/10:0},
+    {'항목':'환불·교환반납(원)','값':Math.round(retNet)},
+    {'항목':'실매출(원)','값':Math.round(r.actualSales)},
+    {'항목':'원가(원)','값':Math.round(totCost)},
+    {'항목':'마진(실매출-원가, 원)','값':Math.round(margin)},
+    {'항목':'마진율(%)','값':rate(margin,r.actualSales)},
+    {'항목':'비고','값':'원가는 현재 등록된 상품 원가 기준 / 원가·마진 탭과 같은 기준'},
   ];
-  XLSX.utils.book_append_sheet(wb,sheet(summary,[34,44]),'요약');
-  XLSX.utils.book_append_sheet(wb,sheet(mk(r.frame,true),[18,30,10,10,12,10,16,14,14,12,12]),'프레임 정산');
-  XLSX.utils.book_append_sheet(wb,sheet(mk(r.lens,false),[18,30,10,10,12,16,14,14,12,12]),'렌즈 정산');
-  const det=r.details.map(d=>({'일자':d.date,'고객명':d.customer,'구분':d.cat,'처리':d.kind,'브랜드':d.brand,'품목':d.name,'수량':d.qty,'금액(원)':(d.kind==='환불'||d.kind==='교환반납'?-d.amt:d.amt),'원가(원)':(d.kind==='환불'||d.kind==='교환반납'?-d.cost:d.cost)}));
-  XLSX.utils.book_append_sheet(wb,sheet(det,[12,12,8,10,16,36,8,14,12]),'상세내역');
+  XLSX.utils.book_append_sheet(wb,sheet(summary,[30,44]),'요약');
+  XLSX.utils.book_append_sheet(wb,sheet(mk(r.frame,true),[18,30,10,10,12,10,14,12,10,14,14,12,12,10]),'프레임 정산');
+  XLSX.utils.book_append_sheet(wb,sheet(mk(r.lens,false),[18,30,10,10,12,14,12,10,14,14,12,12,10]),'렌즈 정산');
+  const det=r.details.map(d=>{const neg=d.kind==='환불'||d.kind==='교환반납';const s=neg?-1:1;
+    return {'일자':d.date,'고객명':d.customer,'구분':d.cat,'처리':d.kind,'브랜드':d.brand,'품목':d.name,'수량':d.qty,'정가(원)':Math.round(s*d.list),'실금액(원)':Math.round(s*d.net),'원가(원)':Math.round(s*d.cost)};});
+  XLSX.utils.book_append_sheet(wb,sheet(det,[12,12,8,10,16,36,8,12,12,12]),'상세내역');
   if(r.unresolved.length){
     XLSX.utils.book_append_sheet(wb,sheet(r.unresolved.map(u=>({'일자':u.date,'고객명':u.customer,'금액(원)':u.amount,'메모':u.memo})),[12,12,14,50]),'확인필요');
   }
