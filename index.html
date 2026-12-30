@@ -4897,20 +4897,32 @@ function _normName(s){return String(s??'').replace(/\s+/g,' ').trim().toLowerCas
 // 공백·대소문자·소수점 끝자리 0(1.60=1.6) 차이를 무시하는 비교용 키
 function _squash(s){return _normName(s).replace(/(\d+)\.(\d*?)0+(?=\s|$)/g,(m,a,b)=>b?a+'.'+b:a).replace(/\s+/g,'');}
 function _buildProductIndex(){
-  const idx={exact:{},squash:{},any:{}};
+  const idx={exact:{},squash:{},any:{},noBrand:{}};
   (products||[]).forEach(p=>{
     const k=_settleKey(p),c=p.category||'etc';
-    if(!idx.exact[c]){idx.exact[c]={};idx.squash[c]={};}
+    if(!idx.exact[c]){idx.exact[c]={};idx.squash[c]={};idx.noBrand[c]={};}
     const n=_normName(k),s=_squash(k);
     if(!idx.exact[c][n])idx.exact[c][n]=p;
     if(!idx.squash[c][s])idx.squash[c][s]=p;
     if(!idx.any[s])idx.any[s]=p;
+    // 브랜드명을 뺀 '상품명+옵션' 키 (브랜드명을 영어↔한글로 바꾼 경우 연결용)
+    const nb=_squash([p.name,p.option].filter(Boolean).join(' '));
+    if(nb.length>=4)(idx.noBrand[c][nb]=idx.noBrand[c][nb]||[]).push(p);
   });
   return idx;
 }
-function _matchProduct(cat,name,idx){
+// info.loose=true 이면 브랜드명이 달라서 '상품명+옵션'으로 연결한 경우
+function _matchProduct(cat,name,idx,info){
   if(!name)return null;
-  return idx.exact[cat]?.[_normName(name)]||idx.squash[cat]?.[_squash(name)]||idx.any[_squash(name)]||null;
+  const hit=idx.exact[cat]?.[_normName(name)]||idx.squash[cat]?.[_squash(name)]||idx.any[_squash(name)];
+  if(hit)return hit;
+  // 맨 앞 1~3단어(브랜드)를 빼고 비교 → 같은 상품이 딱 1개일 때만 연결 (동명이품 오연결 방지)
+  const toks=_normName(name).split(' ');
+  for(let k=1;k<=3&&k<toks.length;k++){
+    const arr=idx.noBrand[cat]?.[_squash(toks.slice(k).join(' '))];
+    if(arr&&arr.length===1){if(info)info.loose=true;return arr[0];}
+  }
+  return null;
 }
 function _suggestProduct(cat,name){
   const tok=s=>new Set(String(s).toLowerCase().split(/[\s\/\-_]+/).filter(Boolean));
@@ -4990,11 +5002,13 @@ function buildSettlement(rows,cuMap){
       }
     }
     items.forEach(i=>{
-      const prod=_matchProduct(i.cat,i.name,idx);
+      const info={};
+      const prod=_matchProduct(i.cat,i.name,idx,info);
       const brand=prod?(prod.brand||'(브랜드 없음)'):'미분류';
       const key=prod?'p:'+prod.id:'n:'+_squash(i.name);
-      const a=agg[i.cat][key]||(agg[i.cat][key]={brand,name:prod?_settleKey(prod):i.name,prod,
+      const a=agg[i.cat][key]||(agg[i.cat][key]={brand,name:prod?_settleKey(prod):i.name,prod,loose:false,
         suggest:prod?null:_suggestProduct(i.cat,i.name),sold:0,ret:0,soldList:0,soldNet:0,retNet:0,soldCost:0,retCost:0});
+      if(info.loose)a.loose=true;
       const cost=(prod?.cost||0)*i.qty;
       if(isRet){a.ret+=i.qty;a.retNet+=i.net;a.retCost+=cost;}
       else{a.sold+=i.qty;a.soldList+=i.list;a.soldNet+=i.net;a.soldCost+=cost;}
@@ -5012,6 +5026,7 @@ function buildSettlement(rows,cuMap){
   const all=[...out.frame,...out.lens];
   out.unmatched=all.filter(a=>!a.prod).length;
   out.noCost=all.filter(a=>a.prod&&!(a.prod.cost>0)).length;
+  out.loose=all.filter(a=>a.loose).length;
   out.itemsNet=out.frameTotal.soldNet-out.frameTotal.retNet+out.lensTotal.soldNet-out.lensTotal.retNet;
   out.itemsCost=out.frameTotal.soldCost-out.frameTotal.retCost+out.lensTotal.soldCost-out.lensTotal.retCost;
   return out;
@@ -5087,6 +5102,7 @@ function renderSettlementBody(r){
   const warns=[];
   if(r.unresolved.length)warns.push(`품목이 지정되지 않은 환불/교환반납 ${r.unresolved.length}건(₩${formatPrice(Math.abs(r.unresolved.reduce((s,u)=>s+u.amount,0)))})은 수량에 반영되지 않았어요. 엑셀의 "확인필요" 시트에서 확인하세요.`);
   if(r.unmatched)warns.push(`상품 코드와 연결되지 않은 ${r.unmatched}개 품목은 "미분류"로 표시되고 원가는 0원이에요. (판매 화면에서 직접 입력했거나, 이름이 바뀌었거나 삭제된 상품)`);
+  if(r.loose)warns.push(`${r.loose}개 품목은 브랜드명이 달라도 상품명·옵션이 같은 등록 상품으로 자동 연결했어요. (브랜드명을 바꾸기 전에 판매된 기록)`);
   if(r.noCost)warns.push(`원가가 등록되지 않은 상품 ${r.noCost}개는 원가 0원으로 계산돼요.`);
   const warnHtml=warns.length?`<div style="background:#FFF8E8;border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:12px;color:#7a4800;line-height:1.6;">${warns.map(w=>'⚠ '+_esc(w)).join('<br>')}</div>`:'';
 
