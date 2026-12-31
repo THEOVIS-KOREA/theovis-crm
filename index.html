@@ -4935,9 +4935,23 @@ function _fuzzyMatch(cat,name,idx){
   for(let k=1;k<=3&&k<toks.length;k++){
     const R=_splitTokens(toks.slice(k).join(' '));
     if(R.text.length<3)continue;
-    let cands=list.filter(e=>[...R.num].every(x=>e.num.has(x))&&e.text.includes(R.text)).map(e=>e.p);
-    if(cands.length>1)cands=_brandNarrow(cands,toks.slice(0,k).join(' '));
+    let ents=list.filter(e=>[...R.num].every(x=>e.num.has(x))&&e.text.includes(R.text));
+    let cands=ents.map(e=>e.p);
+    if(cands.length>1){
+      const nb=_brandNarrow(cands,toks.slice(0,k).join(' '));
+      if(nb.length)cands=nb;
+    }
     if(cands.length===1)return cands[0];
+    if(cands.length>1){
+      // 후보가 여러 개면: 숫자 옵션이 완전히 같고 글자가 가장 짧은(=가장 가까운) 1개를 선택,
+      // 그래도 동률이면 원가가 모두 같을 때(중복 등록 등) 첫 번째를 선택
+      const sc=cands.map(pp=>{const e=ents.find(x=>x.p===pp);return {pp,extraNum:e.num.size-R.num.size,len:e.text.length};});
+      sc.sort((a,b)=>a.extraNum-b.extraNum||a.len-b.len);
+      const t=sc.filter(x=>x.extraNum===sc[0].extraNum&&x.len===sc[0].len);
+      if(t.length===1)return t[0].pp;
+      const c0=t[0].pp.cost||0;
+      if(t.every(x=>(x.pp.cost||0)===c0))return t[0].pp;
+    }
   }
   return null;
 }
@@ -5042,12 +5056,13 @@ function buildSettlement(rows,cuMap){
       const brand=prod?(prod.brand||'(브랜드 없음)'):'미분류';
       const key=prod?'p:'+prod.id:'n:'+_squash(i.name);
       const a=agg[i.cat][key]||(agg[i.cat][key]={brand,name:prod?_settleKey(prod):i.name,prod,loose:false,
-        suggest:prod?null:_suggestProduct(i.cat,i.name),sold:0,ret:0,soldList:0,soldNet:0,retNet:0,soldCost:0,retCost:0});
+        suggest:prod?null:_suggestProduct(i.cat,i.name),sold:0,ret:0,soldList:0,soldNet:0,retNet:0,soldCost:0,retCost:0,lines:[]});
       if(info.loose)a.loose=true;
       const cost=(prod?.cost||0)*i.qty;
       if(isRet){a.ret+=i.qty;a.retNet+=i.net;a.retCost+=cost;}
       else{a.sold+=i.qty;a.soldList+=i.list;a.soldNet+=i.net;a.soldCost+=cost;}
-      details.push({date:p.date,customer:cuMap[p.customer_id]?.name||'알 수 없음',cat:i.cat==='frame'?'프레임':'렌즈',kind:kindLabel,brand,name:i.name,qty:i.qty,list:i.list,net:i.net,cost});
+      const dl={date:p.date,customer:cuMap[p.customer_id]?.name||'알 수 없음',cat:i.cat==='frame'?'프레임':'렌즈',kind:kindLabel,brand,name:i.name,qty:i.qty,list:i.list,net:i.net,cost};
+      details.push(dl);a.lines.push(dl);
     });
   });
   const sortArr=o=>Object.values(o).sort((a,b)=>(a.brand==='미분류')-(b.brand==='미분류')||a.brand.localeCompare(b.brand,'ko')||a.name.localeCompare(b.name,'ko'));
@@ -5111,6 +5126,8 @@ async function loadSettlement(){
   }
 }
 
+let _slN=0;
+function toggleSettleLines(id){const el=document.getElementById(id);if(el)el.style.display=el.style.display==='none'?'block':'none';}
 function renderSettlementBody(r){
   const W=v=>'₩'+formatPrice(Math.round(v));
   const pct=(a,b)=>b>0?(Math.round(a/b*1000)/10)+'%':'-';
@@ -5156,13 +5173,23 @@ function renderSettlementBody(r){
       const rowsHtml=items.map(a=>{
         const label=a.prod?[a.prod.name,a.prod.option].filter(Boolean).join(' '):a.name;
         const stock=cat==='frame'&&a.prod?`<span style="font-size:11px;font-weight:600;padding:1px 7px;border-radius:99px;background:#F0F4F8;color:#44525f;margin-left:6px;white-space:nowrap;">재고 ${a.prod.stock||0}</span>`:'';
-        const hint=a.prod?'':`<div style="font-size:11px;color:#7a4800;margin-top:2px;">${a.suggest?'비슷한 등록 상품: '+_esc(_settleKey(a.suggest))+' (이름이 달라 연결 안 됨)':'등록된 상품 없음 (직접입력 또는 삭제된 상품)'}</div>`;
-        return `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:8px 12px;border-top:0.5px solid #EBEBEB;">
-          <div style="min-width:0;font-size:13px;word-break:break-all;">${_esc(label)}${stock}${hint}</div>
-          <div style="text-align:right;flex-shrink:0;">
-            <div style="font-size:13px;font-weight:600;">${qtyHtml(a)}</div>
-            <div style="font-size:11px;color:var(--text-hint);">${moneyHtml(a)}</div>
-          </div></div>`;
+        const hint=a.prod?'':`<div style="font-size:11px;color:#7a4800;margin-top:2px;">${a.suggest?'비슷한 등록 상품: '+_esc(_settleKey(a.suggest))+' (이름이 달라 연결 안 됨 · 같은 이름이 여러 개 등록돼 있거나 옵션 표기가 다를 수 있어요)':'등록된 상품 없음 (직접입력 또는 삭제된 상품)'}</div>`;
+        const lid='sl-'+(++_slN);
+        const linesHtml=a.lines.map(l=>{
+          const neg=l.kind==='환불'||l.kind==='교환반납';
+          const sg=neg?'-':'';
+          return `<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;font-size:11px;${neg?'color:#e61f19;':''}">
+            <span style="min-width:0;">${_esc((l.date||'').slice(5))} ${_esc(l.customer)} · ${l.kind}${l.qty!==1?' ×'+_fq(l.qty):''}</span>
+            <span style="flex-shrink:0;text-align:right;">정가 ${sg}${W(l.list)} → 실 ${sg}${W(l.net)} · 원가 ${sg}${W(l.cost)}</span></div>`;
+        }).join('');
+        return `<div style="border-top:0.5px solid #EBEBEB;">
+          <div onclick="toggleSettleLines('${lid}')" style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:8px 12px;cursor:pointer;">
+            <div style="min-width:0;font-size:13px;word-break:break-all;">${_esc(label)}${stock}${hint}</div>
+            <div style="text-align:right;flex-shrink:0;">
+              <div style="font-size:13px;font-weight:600;">${qtyHtml(a)}</div>
+              <div style="font-size:11px;color:var(--text-hint);">${moneyHtml(a)}</div>
+            </div></div>
+          <div id="${lid}" style="display:none;background:#FAFAFA;padding:6px 12px 8px;border-top:0.5px dashed #E5E5E5;">${linesHtml}</div></div>`;
       }).join('');
       return `<div style="border:0.5px solid #EBEBEB;border-radius:8px;margin-bottom:8px;overflow:hidden;">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:9px 12px;background:#F9F9F9;">
@@ -5174,7 +5201,7 @@ function renderSettlementBody(r){
     }).join('');
     return `<div class="section-label">${title}</div><div class="card" style="padding:10px;">${html}</div>`;
   };
-  const foot=`<div style="font-size:11px;color:var(--text-hint);line-height:1.6;padding:2px 2px 0;">※ 품목별 실매출은 할인과 환불이 반영된 금액이에요. 원가는 현재 등록된 상품 원가 기준이며, 원가/마진 탭과 같은 기준으로 계산돼요.<br>※ 재고는 현재 시점 수량이에요. (프레임: 이번 달 순판매와 입출고 이력 비교용)</div>`;
+  const foot=`<div style="font-size:11px;color:var(--text-hint);line-height:1.6;padding:2px 2px 0;">※ 품목별 실매출은 할인과 환불이 반영된 금액이에요. 원가는 현재 등록된 상품 원가 기준이며, 원가/마진 탭과 같은 기준으로 계산돼요.<br>※ 품목을 누르면 거래별 내역(정가·실금액·원가)이 펼쳐져요.<br>※ 재고는 현재 시점 수량이에요. (프레임: 이번 달 순판매와 입출고 이력 비교용)</div>`;
   if(!r.count)return summary+'<div style="font-size:13px;color:var(--text-hint);text-align:center;padding:20px 0;">해당 월의 판매 내역이 없습니다.</div>';
   return summary+warnHtml+section('프레임 정산',r.frame,'frame')+section('렌즈 정산',r.lens,'lens')+foot;
 }
