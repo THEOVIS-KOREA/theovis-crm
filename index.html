@@ -4896,42 +4896,77 @@ async function fetchPurchasesOfMonth(month){
 function _normName(s){return String(s??'').replace(/\s+/g,' ').trim().toLowerCase();}
 // 공백·대소문자·소수점 끝자리 0(1.60=1.6) 차이를 무시하는 비교용 키
 function _squash(s){return _normName(s).replace(/(\d+)\.(\d*?)0+(?=\s|$)/g,(m,a,b)=>b?a+'.'+b:a).replace(/\s+/g,'');}
+// 영어 브랜드명 → 한글 브랜드명 (이름을 바꾼 브랜드 연결용, 필요하면 여기에 추가)
+const _BRAND_ALIAS={alcon:'알콘',chemi:'케미',hoya:'호야',seiko:'세이코',nikon:'니콘',essilor:'에실로',zeiss:'자이스',acuvue:'아큐브',coopervision:'쿠퍼비전'};
+const _NUM_TOK=/^(\d+)(?:\.(\d+))?([a-z]*)$/i;
+function _numTok(t){const m=String(t).toLowerCase().match(_NUM_TOK);if(!m)return null;const fr=(m[2]||'').replace(/0+$/,'');return m[1]+(fr?'.'+fr:'')+m[3];}
+function _textSq(s){return String(s).toLowerCase().replace(/[\s()\[\]\-_\/·,]+/g,'');}
+function _splitTokens(name){
+  const num=new Set();const text=[];
+  _normName(name).split(' ').filter(Boolean).forEach(t=>{const n=_numTok(t);if(n)num.add(n);else text.push(t);});
+  return {num,text:_textSq(text.join(' '))};
+}
 function _buildProductIndex(){
-  const idx={exact:{},squash:{},any:{},noBrand:{}};
+  const idx={exact:{},squash:{},any:{},noBrand:{},list:{}};
   (products||[]).forEach(p=>{
     const k=_settleKey(p),c=p.category||'etc';
-    if(!idx.exact[c]){idx.exact[c]={};idx.squash[c]={};idx.noBrand[c]={};}
+    if(!idx.exact[c]){idx.exact[c]={};idx.squash[c]={};idx.noBrand[c]={};idx.list[c]=[];}
     const n=_normName(k),s=_squash(k);
     if(!idx.exact[c][n])idx.exact[c][n]=p;
     if(!idx.squash[c][s])idx.squash[c][s]=p;
     if(!idx.any[s])idx.any[s]=p;
     // 브랜드명을 뺀 '상품명+옵션' 키 (브랜드명을 영어↔한글로 바꾼 경우 연결용)
-    const nb=_squash([p.name,p.option].filter(Boolean).join(' '));
+    const body=[p.name,p.option].filter(Boolean).join(' ');
+    const nb=_squash(body);
     if(nb.length>=4)(idx.noBrand[c][nb]=idx.noBrand[c][nb]||[]).push(p);
+    idx.list[c].push({p,...(_splitTokens(body))});
   });
   return idx;
 }
-// info.loose=true 이면 브랜드명이 달라서 '상품명+옵션'으로 연결한 경우
+function _brandNarrow(cands,brandStr){
+  const bs=_squash(brandStr),ko=_BRAND_ALIAS[bs];
+  return cands.filter(p=>{const b=_squash(p.brand||'');return b===bs||(ko&&b===_squash(ko));});
+}
+// 브랜드(앞 1~3단어)를 뺀 나머지로 비교: 숫자(1.60, 90p 등)는 정확히, 글자는 포함 여부로.
+// 상품명이 바뀌어 단어가 추가된 경우(토탈 원 → 토탈 원 원데이)도 후보가 1개일 때 연결
+function _fuzzyMatch(cat,name,idx){
+  const toks=_normName(name).split(' ').filter(Boolean);
+  const list=idx.list[cat]||[];
+  for(let k=1;k<=3&&k<toks.length;k++){
+    const R=_splitTokens(toks.slice(k).join(' '));
+    if(R.text.length<3)continue;
+    let cands=list.filter(e=>[...R.num].every(x=>e.num.has(x))&&e.text.includes(R.text)).map(e=>e.p);
+    if(cands.length>1)cands=_brandNarrow(cands,toks.slice(0,k).join(' '));
+    if(cands.length===1)return cands[0];
+  }
+  return null;
+}
+// info.loose=true 이면 이름이 정확히 같지 않아서 유사 규칙으로 연결한 경우
 function _matchProduct(cat,name,idx,info){
   if(!name)return null;
   const hit=idx.exact[cat]?.[_normName(name)]||idx.squash[cat]?.[_squash(name)]||idx.any[_squash(name)];
   if(hit)return hit;
-  // 맨 앞 1~3단어(브랜드)를 빼고 비교 → 같은 상품이 딱 1개일 때만 연결 (동명이품 오연결 방지)
   const toks=_normName(name).split(' ');
   for(let k=1;k<=3&&k<toks.length;k++){
-    const arr=idx.noBrand[cat]?.[_squash(toks.slice(k).join(' '))];
+    let arr=idx.noBrand[cat]?.[_squash(toks.slice(k).join(' '))];
+    if(arr&&arr.length>1)arr=_brandNarrow(arr,toks.slice(0,k).join(' '));
     if(arr&&arr.length===1){if(info)info.loose=true;return arr[0];}
   }
+  const f=_fuzzyMatch(cat,name,idx);
+  if(f){if(info)info.loose=true;return f;}
   return null;
 }
+// 연결이 안 된 이름에 대해 가장 비슷한 등록 상품(브랜드 제외, 단어 포함 비율 50% 이상)
 function _suggestProduct(cat,name){
-  const tok=s=>new Set(String(s).toLowerCase().split(/[\s\/\-_]+/).filter(Boolean));
-  const a=tok(name);let best=null,bs=0;
+  const R=_normName(name).split(' ').filter(Boolean).slice(1);
+  if(!R.length)return null;
+  let best=null,bs=0,bl=1e9;
   (products||[]).forEach(p=>{
     if(p.category!==cat)return;
-    const b=tok(_settleKey(p));let inter=0;a.forEach(t=>{if(b.has(t))inter++;});
-    const sc=inter/Math.max(1,new Set([...a,...b]).size);
-    if(sc>bs){bs=sc;best=p;}
+    const body=_squash([p.name,p.option].filter(Boolean).join(' '));
+    let hit=0;R.forEach(t=>{if(body.includes(_squash(t)))hit++;});
+    const sc=hit/R.length;
+    if(sc>bs||(sc===bs&&sc>0&&body.length<bl)){bs=sc;best=p;bl=body.length;}
   });
   return bs>=0.5?best:null;
 }
