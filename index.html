@@ -5149,50 +5149,103 @@ function downloadSettlementExcel(){
   if(!r||r.month!==_settleMonth){alert('정산 데이터를 불러오는 중입니다. 잠시 후 다시 눌러주세요.');return;}
   if(!r.count){alert('해당 월의 판매 내역이 없습니다.');return;}
   const wb=XLSX.utils.book_new();
-  const rate=(m,rev)=>rev>0?Math.round(m/rev*1000)/10:'';
-  const row=(a,label,withStock)=>{
-    const rev=a.soldNet-a.retNet,cost=a.soldCost-a.retCost,m=rev-cost;
-    const o={'브랜드':label.brand,'품목':label.name,'판매수량':a.sold,'환불수량':a.ret,'순판매수량':a.sold-a.ret};
-    if(withStock)o['현재재고']=label.stock;
-    o['정가합계(원)']=Math.round(a.soldList);o['할인액(원)']=Math.round(a.soldList-a.soldNet);
-    o['할인율(%)']=a.soldList>0?Math.round((a.soldList-a.soldNet)/a.soldList*1000)/10:0;
-    o['환불금액(원)']=Math.round(a.retNet);o['실매출(원)']=Math.round(rev);
-    o['원가(원)']=Math.round(cost);o['마진(원)']=Math.round(m);o['마진율(%)']=rate(m,rev);
-    return o;
+  const colL=i=>String.fromCharCode(65+i);
+  const rnd=Math.round;
+  // 정산 시트: 단위원가(입력)만 바꾸면 원가·마진·마진율·합계가 엑셀 수식으로 자동 재계산됨
+  const mkSheet=(list,withStock)=>{
+    const H=['브랜드','품목','판매수량','환불수량','순판매수량'];
+    if(withStock)H.push('현재재고');
+    H.push('정가합계(원)','할인액(원)','할인율','환불금액(원)','실매출(원)','단위원가(원)','원가(원)','마진(원)','마진율','비고');
+    const ci={};H.forEach((h,i)=>{ci[h]=i;});
+    const L=h=>colL(ci[h]);
+    const n=list.length;
+    const aoa=[H];
+    list.forEach(a=>{
+      const unit=a.prod?(a.prod.cost||0):0;
+      const row=new Array(H.length).fill('');
+      row[ci['브랜드']]=a.brand;
+      row[ci['품목']]=a.prod?[a.prod.name,a.prod.option].filter(Boolean).join(' '):a.name;
+      row[ci['판매수량']]=a.sold;row[ci['환불수량']]=a.ret;
+      if(withStock)row[ci['현재재고']]=a.prod?(a.prod.stock||0):'';
+      row[ci['정가합계(원)']]=rnd(a.soldList);row[ci['할인액(원)']]=rnd(a.soldList-a.soldNet);row[ci['환불금액(원)']]=rnd(a.retNet);
+      row[ci['단위원가(원)']]=unit;
+      row[ci['비고']]=!a.prod?'원가 입력 필요: 단위원가 칸에 입력하세요 (상품 코드 미연결)':!(unit>0)?'원가 입력 필요: 단위원가 칸에 입력하세요':'';
+      aoa.push(row);
+    });
+    const ws=XLSX.utils.aoa_to_sheet(aoa);
+    const put=(addr,f,v,z)=>{ws[addr]={t:(typeof v==='number')?'n':'s',f,v,...(z?{z}:{})};};
+    const calc=(a)=>{
+      const net=a.sold-a.ret,list=a.soldList,disc=a.soldList-a.soldNet,ref=a.retNet;
+      const rev=list-disc-ref,unit=a.prod?(a.prod.cost||0):0,cost=net*unit,m=rev-cost;
+      return {net,rev,cost,m,drate:list>0?disc/list:0,mrate:rev>0?m/rev:''};
+    };
+    list.forEach((a,i)=>{
+      const R=i+2,c=calc(a);
+      put(L('순판매수량')+R,`${L('판매수량')}${R}-${L('환불수량')}${R}`,c.net);
+      put(L('할인율')+R,`IF(${L('정가합계(원)')}${R}>0,${L('할인액(원)')}${R}/${L('정가합계(원)')}${R},0)`,c.drate,'0.0%');
+      put(L('실매출(원)')+R,`${L('정가합계(원)')}${R}-${L('할인액(원)')}${R}-${L('환불금액(원)')}${R}`,rnd(c.rev));
+      put(L('원가(원)')+R,`${L('순판매수량')}${R}*${L('단위원가(원)')}${R}`,rnd(c.cost));
+      put(L('마진(원)')+R,`${L('실매출(원)')}${R}-${L('원가(원)')}${R}`,rnd(c.m));
+      put(L('마진율')+R,`IF(${L('실매출(원)')}${R}>0,${L('마진(원)')}${R}/${L('실매출(원)')}${R},"")`,c.mrate,'0.0%');
+    });
+    // 합계 행
+    const T=n+2;
+    const tot=list.reduce((s,a)=>{const c=calc(a);s.sold+=a.sold;s.ret+=a.ret;s.net+=c.net;s.list+=a.soldList;s.disc+=a.soldList-a.soldNet;s.refund+=a.retNet;s.rev+=c.rev;s.cost+=c.cost;s.m+=c.m;return s;},{sold:0,ret:0,net:0,list:0,disc:0,refund:0,rev:0,cost:0,m:0});
+    const sumCols=[['판매수량',tot.sold],['환불수량',tot.ret],['순판매수량',tot.net],['정가합계(원)',rnd(tot.list)],['할인액(원)',rnd(tot.disc)],['환불금액(원)',rnd(tot.refund)],['실매출(원)',rnd(tot.rev)],['원가(원)',rnd(tot.cost)],['마진(원)',rnd(tot.m)]];
+    ws[colL(0)+T]={t:'s',v:'합계'};
+    sumCols.forEach(([h,v])=>{
+      const a=L(h)+T;
+      if(n>0)put(a,`SUM(${L(h)}2:${L(h)}${n+1})`,v);else ws[a]={t:'n',v:0};
+    });
+    put(L('할인율')+T,`IF(${L('정가합계(원)')}${T}>0,${L('할인액(원)')}${T}/${L('정가합계(원)')}${T},0)`,tot.list>0?tot.disc/tot.list:0,'0.0%');
+    put(L('마진율')+T,`IF(${L('실매출(원)')}${T}>0,${L('마진(원)')}${T}/${L('실매출(원)')}${T},"")`,tot.rev>0?tot.m/tot.rev:'','0.0%');
+    ws['!ref']=`A1:${colL(H.length-1)}${T}`;
+    ws['!cols']=H.map(h=>({wch:h==='브랜드'?16:h==='품목'?32:h==='비고'?46:12}));
+    return {ws,T,costCol:L('원가(원)'),tot};
   };
-  const mk=(list,withStock)=>{
-    const rows=list.map(a=>row(a,{brand:a.brand,name:a.prod?[a.prod.name,a.prod.option].filter(Boolean).join(' '):a.name,stock:a.prod?(a.prod.stock||0):''},withStock));
-    const t=list.reduce((s,a)=>{for(const k in s)s[k]+=a[k];return s;},{sold:0,ret:0,soldList:0,soldNet:0,retNet:0,soldCost:0,retCost:0});
-    rows.push(row(t,{brand:'합계',name:'',stock:''},withStock));
-    return rows;
-  };
-  const sheet=(rows,widths)=>{const ws=XLSX.utils.json_to_sheet(rows);ws['!cols']=widths.map(w=>({wch:w}));return ws;};
+  const fr=mkSheet(r.frame,true),le=mkSheet(r.lens,false);
+
+  // 요약 (원가·마진·마진율은 정산 시트와 연결된 수식)
   const fl=r.frameTotal,ll=r.lensTotal;
-  const totCost=r.itemsCost+r.extraCost,margin=r.actualSales-totCost;
   const soldList=fl.soldList+ll.soldList,soldNet=fl.soldNet+ll.soldNet,retNet=fl.retNet+ll.retNet;
-  const summary=[
-    {'항목':'정산 월','값':r.month},
-    {'항목':'프레임 판매 / 환불 / 순판매','값':`${fl.sold} / ${fl.ret} / ${fl.sold-fl.ret}`},
-    {'항목':'렌즈 판매 / 환불 / 순판매','값':`${ll.sold} / ${ll.ret} / ${ll.sold-ll.ret}`},
-    {'항목':'판매 정가 합계(원)','값':Math.round(soldList)},
-    {'항목':'할인액(원)','값':Math.round(soldList-soldNet)},
-    {'항목':'할인율(%)','값':soldList>0?Math.round((soldList-soldNet)/soldList*1000)/10:0},
-    {'항목':'환불·교환반납(원)','값':Math.round(retNet)},
-    {'항목':'실매출(원)','값':Math.round(r.actualSales)},
-    {'항목':'원가(원)','값':Math.round(totCost)},
-    {'항목':'마진(실매출-원가, 원)','값':Math.round(margin)},
-    {'항목':'마진율(%)','값':rate(margin,r.actualSales)},
-    {'항목':'비고','값':'원가는 현재 등록된 상품 원가 기준 / 원가·마진 탭과 같은 기준'},
+  const extra=rnd(r.extraCost);
+  const costV=rnd(fr.tot.cost+le.tot.cost+extra);
+  const S=[
+    ['항목','값'],
+    ['정산 월',r.month],
+    ['프레임 판매 / 환불 / 순판매',`${fl.sold} / ${fl.ret} / ${fl.sold-fl.ret}`],
+    ['렌즈 판매 / 환불 / 순판매',`${ll.sold} / ${ll.ret} / ${ll.sold-ll.ret}`],
+    ['판매 정가 합계(원)',rnd(soldList)],
+    ['할인액(원)',rnd(soldList-soldNet)],
+    ['할인율',soldList>0?(soldList-soldNet)/soldList:0],
+    ['환불·교환반납(원)',rnd(retNet)],
+    ['실매출(원)',rnd(r.actualSales)],
+    ['원가(원)',costV],
+    ['마진(실매출-원가, 원)',rnd(r.actualSales)-costV],
+    ['마진율',r.actualSales>0?(rnd(r.actualSales)-costV)/rnd(r.actualSales):''],
+    ['비고','정산 시트의 "단위원가(원)" 칸을 입력하면 원가·마진·마진율이 자동으로 다시 계산돼요.'],
   ];
-  XLSX.utils.book_append_sheet(wb,sheet(summary,[30,44]),'요약');
-  XLSX.utils.book_append_sheet(wb,sheet(mk(r.frame,true),[18,30,10,10,12,10,14,12,10,14,14,12,12,10]),'프레임 정산');
-  XLSX.utils.book_append_sheet(wb,sheet(mk(r.lens,false),[18,30,10,10,12,14,12,10,14,14,12,12,10]),'렌즈 정산');
+  const sws=XLSX.utils.aoa_to_sheet(S);
+  // 행 번호: 1=헤더, 7=할인율, 9=실매출, 10=원가, 11=마진, 12=마진율
+  sws['B7'].z='0.0%';
+  sws['B10']={t:'n',f:`'프레임 정산'!${fr.costCol}${fr.T}+'렌즈 정산'!${le.costCol}${le.T}+${extra}`,v:costV};
+  sws['B11']={t:'n',f:'B9-B10',v:rnd(r.actualSales)-costV};
+  sws['B12']={t:typeof S[11][1]==='number'?'n':'s',f:'IF(B9>0,B11/B9,"")',v:S[11][1],z:'0.0%'};
+  sws['!cols']=[{wch:30},{wch:60}];
+
+  XLSX.utils.book_append_sheet(wb,sws,'요약');
+  XLSX.utils.book_append_sheet(wb,fr.ws,'프레임 정산');
+  XLSX.utils.book_append_sheet(wb,le.ws,'렌즈 정산');
   const det=r.details.map(d=>{const neg=d.kind==='환불'||d.kind==='교환반납';const s=neg?-1:1;
-    return {'일자':d.date,'고객명':d.customer,'구분':d.cat,'처리':d.kind,'브랜드':d.brand,'품목':d.name,'수량':d.qty,'정가(원)':Math.round(s*d.list),'실금액(원)':Math.round(s*d.net),'원가(원)':Math.round(s*d.cost)};});
-  XLSX.utils.book_append_sheet(wb,sheet(det,[12,12,8,10,16,36,8,12,12,12]),'상세내역');
+    return {'일자':d.date,'고객명':d.customer,'구분':d.cat,'처리':d.kind,'브랜드':d.brand,'품목':d.name,'수량':d.qty,'정가(원)':rnd(s*d.list),'실금액(원)':rnd(s*d.net),'원가(원)':rnd(s*d.cost)};});
+  const dws=XLSX.utils.json_to_sheet(det);dws['!cols']=[12,12,8,10,16,36,8,12,12,12].map(w=>({wch:w}));
+  XLSX.utils.book_append_sheet(wb,dws,'상세내역');
   if(r.unresolved.length){
-    XLSX.utils.book_append_sheet(wb,sheet(r.unresolved.map(u=>({'일자':u.date,'고객명':u.customer,'금액(원)':u.amount,'메모':u.memo})),[12,12,14,50]),'확인필요');
+    const uws=XLSX.utils.json_to_sheet(r.unresolved.map(u=>({'일자':u.date,'고객명':u.customer,'금액(원)':u.amount,'메모':u.memo})));
+    uws['!cols']=[12,12,14,50].map(w=>({wch:w}));
+    XLSX.utils.book_append_sheet(wb,uws,'확인필요');
   }
+  wb.Workbook={CalcPr:{fullCalcOnLoad:true}}; // 열 때 수식 다시 계산
   XLSX.writeFile(wb,'THEOVIS_월정산_'+r.month+'.xlsx');
 }
 
