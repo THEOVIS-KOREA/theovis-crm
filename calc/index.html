@@ -919,6 +919,27 @@
     return out.sort((a, b) => (b.ts || 0) - (a.ts || 0));
   }
 
+  // ───────────────────────── 렌즈 추천 → 계산기 자동 채움 (URL 파라미터) ─────────────────────────
+  // ../calc/?lens_name=...&lens_price=... 로 들어오면 '미등록/직접 입력 렌즈'로 장바구니에 자동 추가한다.
+  // 파라미터가 없으면 기존 동작과 100% 동일하다.
+  const pendingLens = (() => {
+    try {
+      const q = new URLSearchParams(location.search);
+      const name = (q.get("lens_name") || "").trim();
+      const price = Number(q.get("lens_price"));
+      if (!name || !Number.isFinite(price) || price <= 0) return null;
+      return { name: name.slice(0, 120), price: Math.round(price) };
+    } catch (e) { return null; }
+  })();
+  let pendingLensDone = false;
+  function applyPendingLens() {
+    if (!pendingLens || pendingLensDone) return;
+    pendingLensDone = true;
+    addItem({ c: "lens", b: "직접 렌즈", n: pendingLens.name, o: "", p: pendingLens.price }, 0);
+    toast("렌즈 추천에서 불러왔어요 · 프레임 추가·할인율을 조정해 보세요");
+    try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) {}
+  }
+
   // ───────────────────────── 인증 ─────────────────────────
   function showBoot(msg) {
     const boot = $("bootScreen");
@@ -957,6 +978,7 @@
     renderTabs();
     renderCart();
     renderSummary();
+    applyPendingLens();
     loadProducts({ announce: false });
   }
 

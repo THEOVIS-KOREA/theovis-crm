@@ -531,6 +531,7 @@
       position:relative;display:inline-flex;align-items:center;justify-content:center;
       height:34px;padding:0 20px;border-radius:999px;
       font-size:13.5px;font-weight:600;letter-spacing:-.01em;color:var(--quiet);white-space:nowrap;
+      text-decoration:none;
     }
     .dnav-tab:hover{color:var(--text);}
     .dnav-tab.active{background:var(--key);color:var(--on-key);}
@@ -737,6 +738,7 @@
       <button type="button" class="dnav-tab" id="dtab-customers" onclick="switchMainTab('customers')">고객</button>
       <button type="button" class="dnav-tab" id="dtab-alarm" onclick="switchMainTab('alarm')">알림<i class="dnav-dot" id="dtab-alarm-badge" style="display:none;"></i></button>
       <button type="button" class="dnav-tab" id="dtab-stats" onclick="switchMainTab('stats')">통계</button>
+      <a class="dnav-tab" id="dnav-lens" href="./lens/" title="렌즈 추천">렌즈</a>
     </nav>
     <div class="nav-right" id="nav-right">
       <a class="nav-calc" href="./calc/">계산기</a>
@@ -1580,6 +1582,16 @@ function drawSPHChart(cu){
 }
 
 // 검안기록 탭
+// 검안 도수 → /lens/ 추천 URL (읽기 전용 · 도수와 고객 이름만 전달)
+function lensQueryFromExam(e,name){
+  const p=new URLSearchParams();
+  const put=(k,v)=>{ if(v==null)return; v=String(v).trim(); if(v===''||v==='—')return; p.set(k,v); };
+  put('od_s',e.re_sph); put('od_c',e.re_cyl); put('od_a',e.add_power);
+  put('os_s',e.le_sph); put('os_c',e.le_cyl); put('os_a',e.add_power);
+  if(name) p.set('name',name);
+  return './lens/?'+p.toString();
+}
+function examLensUrl(e,name){ return lensQueryFromExam(e,name).replace(/&/g,'&amp;'); }
 function renderExamTab(cu){
   const exams=[...cu.exams].reverse();
   document.getElementById('main-content').innerHTML=`
@@ -1591,9 +1603,12 @@ function renderExamTab(cu){
         e.accommodation_re,e.accommodation_le,e.accommodation_both,
         e.facility_re,e.facility_le,e.facility_both].some(v=>v&&v!=='—');
       return `
-      <div style="display:flex;align-items:center;justify-content:space-between;margin:18px 0 8px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:18px 0 8px;">
         <span class="section-label" style="margin:0;">${e.date}${ri===0?' &nbsp;<span class="tag blue">최근</span>':''}</span>
-        <button class="edit-btn" onclick="showExamEditForm(${realIdx})">수정</button>
+        <span style="display:inline-flex;gap:6px;align-items:center;">
+          <a class="edit-btn" style="text-decoration:none;display:inline-flex;align-items:center;" href="${examLensUrl(e,cu.name)}" target="_blank" rel="noopener" title="이 검안 도수로 렌즈 추천 열기">렌즈 추천</a>
+          <button class="edit-btn" onclick="showExamEditForm(${realIdx})">수정</button>
+        </span>
       </div>
       <div class="card">
         <div style="font-size:11px;font-weight:600;color:var(--text-hint);letter-spacing:0.06em;margin-bottom:8px;">굴절검사</div>
@@ -1696,8 +1711,24 @@ function showExamForm(){
       <div class="form-row"><div class="form-label">NPC</div><input class="form-input" placeholder="7cm" id="npc"></div>
       <div style="font-size:13px;font-weight:600;color:#2c1b0f;margin:14px 0 10px;padding-bottom:6px;border-bottom:0.5px solid #EBEBEB;">코멘트</div>
       <textarea class="form-input" id="exam-comment" placeholder="특이사항이나 메모..." rows="3" style="resize:vertical;line-height:1.5;"></textarea>
-      <button class="action-btn primary" onclick="saveExam()" style="margin-top:12px;">저장</button>
+      <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
+        <button class="action-btn primary" onclick="saveExam()" style="margin:0;flex:1 1 120px;">저장</button>
+        <button type="button" class="action-btn" onclick="openExamLensPreview()" style="margin:0;flex:1 1 190px;text-align:center;">저장 전 렌즈 추천 보기</button>
+      </div>
     </div>`;
+}
+
+// 저장 전 입력값으로 /lens/ 추천을 새 탭에서 열기 (저장·DB 쓰기 없음)
+function openExamLensPreview(){
+  const g=id=>{const el=document.getElementById(id);return el?el.value.trim():'';};
+  const addVal=applyPlus(g('re-add')||g('le-add'));
+  const p=new URLSearchParams();
+  const put=(k,v)=>{ if(v==null)return; v=String(v).trim(); if(v===''||v==='—')return; p.set(k,v); };
+  put('od_s',applyMinus(g('re-sph'))); put('od_c',applyCyl(g('re-cyl'))); put('od_a',addVal);
+  put('os_s',applyMinus(g('le-sph'))); put('os_c',applyCyl(g('le-cyl'))); put('os_a',addVal);
+  if(!p.get('od_s')&&!p.get('os_s')){ alert('먼저 구면(SPH) 도수를 입력해 주세요.'); return; }
+  if(currentCustomer&&currentCustomer.name) p.set('name',currentCustomer.name);
+  window.open('./lens/?'+p.toString(),'_blank','noopener');
 }
 
 function applyMinus(v){if(!v)return null;v=v.trim();if(v.startsWith('+')||v.startsWith('-'))return v;return '-'+v;}
