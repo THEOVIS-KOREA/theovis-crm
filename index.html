@@ -381,10 +381,11 @@
   .edit-btn:hover{color:var(--text);}
 
   .sort-bar,.stats-tab-bar,.alarm-filter-bar{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;}
+  .sub-tab-bar{scrollbar-width:none;}
   .sort-bar{margin-bottom:12px;padding-bottom:2px;}
   .stats-tab-bar{margin-bottom:14px;padding-bottom:2px;}
   .alarm-filter-bar{margin-bottom:12px;background:var(--fill);border-radius:999px;padding:4px;gap:2px;}
-  .sort-bar::-webkit-scrollbar,.stats-tab-bar::-webkit-scrollbar,.alarm-filter-bar::-webkit-scrollbar{display:none;}
+  .sort-bar::-webkit-scrollbar,.stats-tab-bar::-webkit-scrollbar,.alarm-filter-bar::-webkit-scrollbar,.sub-tab-bar::-webkit-scrollbar{display:none;}
   .sort-btn,.stats-tab-btn,.alarm-filter-btn{
     flex-shrink:0;border-radius:999px;background:var(--fill);color:var(--quiet);
     font-size:12.5px;font-weight:600;white-space:nowrap;text-align:center;-webkit-appearance:none;
@@ -587,6 +588,24 @@
     .section-divider{padding:14px 16px 6px;}
 
     .stats-tab-bar{padding-bottom:4px;margin-bottom:18px;}
+
+    /* PC 가로 스크롤: 정렬·통계 탭은 줄바꿈으로 전부 노출, 넘치는 가로 영역은 얇은 스크롤바 표시 */
+    .sort-bar,.stats-tab-bar{flex-wrap:wrap;overflow-x:visible;row-gap:6px;}
+    .alarm-filter-bar,.sub-tab-bar,.h-scroll,[style*="overflow-x:auto"]{
+      scrollbar-width:thin;scrollbar-color:var(--fill-strong) transparent;
+    }
+    .alarm-filter-bar::-webkit-scrollbar,.sub-tab-bar::-webkit-scrollbar,.h-scroll::-webkit-scrollbar,[style*="overflow-x:auto"]::-webkit-scrollbar{
+      display:block;height:8px;
+    }
+    .alarm-filter-bar::-webkit-scrollbar-track,.sub-tab-bar::-webkit-scrollbar-track,.h-scroll::-webkit-scrollbar-track,[style*="overflow-x:auto"]::-webkit-scrollbar-track{background:transparent;}
+    .alarm-filter-bar::-webkit-scrollbar-thumb,.sub-tab-bar::-webkit-scrollbar-thumb,.h-scroll::-webkit-scrollbar-thumb,[style*="overflow-x:auto"]::-webkit-scrollbar-thumb{
+      background:var(--fill-strong);border-radius:999px;border:2px solid transparent;background-clip:padding-box;
+    }
+    .alarm-filter-bar::-webkit-scrollbar-thumb:hover,.sub-tab-bar::-webkit-scrollbar-thumb:hover,.h-scroll::-webkit-scrollbar-thumb:hover,[style*="overflow-x:auto"]::-webkit-scrollbar-thumb:hover{
+      background:var(--faint);background-clip:padding-box;
+    }
+    .sub-tab-bar{padding-bottom:4px;}
+    .h-scroll{padding-bottom:2px;}
   }
 
   /* 좁은 폰 화면(≤520px): 통합 리스트 행을 조금 더 아끼고 여유롭게 */
@@ -3951,7 +3970,7 @@ async function loadInventoryList(){
   const lowStock=invProds.filter(p=>(p.stock||0)<=(p.stock_min||1)&&(p.stock_min||1)>0);
   area.innerHTML=`
     ${lowStock.length?`<div style="background:#FFF0EE;border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:12px;color:#c41c00;">⚠️ 재고 부족 ${lowStock.length}종: ${lowStock.map(p=>p.name).join(', ')}</div>`:''}
-    <div style="overflow-x:auto;">
+    <div class="h-scroll" style="overflow-x:auto;">
     <table style="width:100%;border-collapse:collapse;font-size:12px;">
       <thead>
         <tr style="border-bottom:1px solid #EBEBEB;">
@@ -4316,7 +4335,7 @@ async function showInventoryLog(){
   if(!logs||!logs.length){area.innerHTML='<div class="card"><div style="font-size:13px;color:var(--text-hint);padding:8px 0;">입출고 이력이 없습니다.</div></div>';return;}
   area.innerHTML=`<div class="card" style="margin-bottom:12px;">
     <div style="font-size:13px;font-weight:600;margin-bottom:10px;">입출고 이력 (최근 50건)</div>
-    <div style="overflow-x:auto;">
+    <div class="h-scroll" style="overflow-x:auto;">
     <table style="width:100%;border-collapse:collapse;font-size:12px;">
       <thead>
         <tr style="border-bottom:1px solid #EBEBEB;">
@@ -5357,7 +5376,7 @@ function setMarginSub(s){
 function renderMargin(purchases){
   // 서브탭
   const subTabs=['monthly','daily','yearly','period'].map(k=>({k,label:{monthly:'월별',daily:'일별',yearly:'연도별',period:'기간별'}[k]}));
-  const subBar=`<div style="display:flex;gap:6px;margin-bottom:14px;overflow-x:auto;">
+  const subBar=`<div class="sub-tab-bar" style="display:flex;gap:6px;margin-bottom:14px;overflow-x:auto;">
     ${subTabs.map(t=>`<button onclick="setMarginSub('${t.k}')" style="flex-shrink:0;border:0!important;background:${_marginSub===t.k?'var(--key)':'var(--fill)'}!important;border-radius:999px!important;padding:8px 14px!important;font-size:12.5px!important;font-weight:600!important;color:${_marginSub===t.k?'var(--on-key)':'var(--quiet)'}!important;cursor:pointer!important;-webkit-appearance:none!important;">${t.label}</button>`).join('')}
   </div>`;
 
@@ -6085,6 +6104,65 @@ async function openDetailFromStats(id, fromDate){
   document.querySelectorAll('.tab').forEach((el,i)=>el.classList.toggle('active',i===0));
   renderDetail(currentCustomer);
 }
+
+// ── PC 마우스 가로 스크롤 보조 (이벤트 위임 · 기존 핸들러 무수정) ──
+// 실제로 가로로 넘치는 영역에서만: 세로 휠 → 가로 이동, 마우스 클릭-드래그 → 가로 이동
+(function(){
+  const H_SEL='.stats-tab-bar,.sort-bar,.alarm-filter-bar,.sub-tab-bar,.h-scroll,[style*="overflow-x:auto"]';
+  const findH=target=>{
+    if(!target||!target.closest)return null;
+    const el=target.closest(H_SEL);
+    if(!el)return null;
+    return (el.scrollWidth>el.clientWidth+1)?el:null;
+  };
+  // 세로 휠을 가로로 — 실제로 scrollLeft가 변했을 때만 기본 동작을 막는다(끝에 닿으면 세로 페이지 스크롤)
+  document.addEventListener('wheel',e=>{
+    if(e.deltaX!==0||Math.abs(e.deltaY)<=Math.abs(e.deltaX))return;
+    const el=findH(e.target);
+    if(!el)return;
+    const before=el.scrollLeft;
+    el.scrollLeft=before+e.deltaY;
+    if(el.scrollLeft!==before)e.preventDefault();
+  },{passive:false});
+  // 마우스 클릭-드래그 (6px 이상 움직였을 때만 드래그 스크롤로 전환, 짧은 클릭은 기존 탭 동작 유지)
+  let drag=null;
+  document.addEventListener('pointerdown',e=>{
+    if(e.pointerType!=='mouse'||e.button!==0)return;
+    const el=findH(e.target);
+    if(!el)return;
+    drag={el,startX:e.clientX,startLeft:el.scrollLeft,moved:false,id:e.pointerId};
+  });
+  document.addEventListener('pointermove',e=>{
+    if(!drag||e.pointerId!==drag.id)return;
+    const dx=e.clientX-drag.startX;
+    if(!drag.moved){
+      if(Math.abs(dx)<6)return;
+      drag.moved=true;
+      try{drag.el.setPointerCapture(e.pointerId);}catch(_){}
+      try{const sel=window.getSelection&&window.getSelection();if(sel&&sel.removeAllRanges)sel.removeAllRanges();}catch(_){}
+      drag.el.style.cursor='grabbing';
+      drag.el.style.userSelect='none';
+    }
+    drag.el.scrollLeft=drag.startLeft-dx;
+    e.preventDefault();
+  });
+  function endDrag(e){
+    if(!drag||e.pointerId!==drag.id)return;
+    const d=drag;drag=null;
+    if(!d.moved)return;
+    d.el.style.cursor='';d.el.style.userSelect='';
+    try{d.el.releasePointerCapture(e.pointerId);}catch(_){}
+    // 드래그 뒤 따라오는 클릭 한 번만 삼킨다(탭 오클릭 방지)
+    const swallow=ev=>{
+      if(ev.target&&d.el.contains(ev.target)){ev.preventDefault();ev.stopPropagation();ev.stopImmediatePropagation();}
+      document.removeEventListener('click',swallow,true);
+    };
+    document.addEventListener('click',swallow,true);
+    setTimeout(()=>document.removeEventListener('click',swallow,true),120);
+  }
+  document.addEventListener('pointerup',endDrag);
+  document.addEventListener('pointercancel',endDrag);
+})();
 
 init();
 
