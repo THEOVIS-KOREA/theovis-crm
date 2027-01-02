@@ -1005,15 +1005,19 @@ async function renderHome(){
   document.getElementById('main-content').innerHTML=_homeView(null);
 
   const now=new Date();
-  const todayStr=now.toISOString().split('T')[0];
-  const monthStr=todayStr.slice(0,7);
+  const y=now.getFullYear(), m=now.getMonth()+1, dd=now.getDate();
+  const pad=n=>String(n).padStart(2,'0');
+  const todayStr=`${y}-${pad(m)}-${pad(dd)}`;
+  const monthStart=`${y}-${pad(m)}-01`;
+  const ny=m===12?y+1:y, nm=m===12?1:m+1;
+  const nextMonthStart=`${ny}-${pad(nm)}-01`;
   const dayStr=now.toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'short'});
 
   // 병렬 데이터 로드
   const [{data:cuList},{data:todayPurchases},{data:monthPurchases},{data:recentPurchases}]=await Promise.all([
     sb.from('customers').select('id,name,gender,phone,email,birth,address,visits,last_visit').order('created_at',{ascending:true}),
     sb.from('purchases').select('final_price,price').eq('date',todayStr),
-    sb.from('purchases').select('final_price,price').like('date',monthStr+'%'),
+    sb.from('purchases').select('final_price,price').gte('date',monthStart).lt('date',nextMonthStart),
     sb.from('purchases').select('*').order('date',{ascending:false}).limit(50),
   ]);
   customers=cuList||[];
