@@ -162,29 +162,39 @@
 
   .content{
     flex:1;overflow:auto;padding:8px var(--pad) 16px;
-    padding-bottom:calc(120px + env(safe-area-inset-bottom))!important;
+    padding-bottom:calc(108px + env(safe-area-inset-bottom, 0px))!important;
     scrollbar-width:thin;scrollbar-color:var(--fill-strong) transparent;
   }
   .content::-webkit-scrollbar{width:10px;height:10px;}
   .content::-webkit-scrollbar-track{background:transparent;}
   .content::-webkit-scrollbar-thumb{background:var(--fill-strong);border-radius:999px;border:3px solid var(--ground);}
 
-  /* ── 하단 탭바 (계산기 mobile-bar 와 같은 떠 있는 알약형 · 모바일 전용) ── */
+  /* ── 하단 탭바 (리퀴드 글라스 · 모바일 전용) ── */
   .bottom-tab-bar{
-    position:fixed;bottom:calc(16px + env(safe-area-inset-bottom, 0px));left:50%;transform:translateX(-50%);
+    position:fixed;bottom:calc(12px + env(safe-area-inset-bottom, 0px));left:50%;transform:translateX(-50%);
     width:calc(100% - 40px);max-width:600px;
-    background:var(--key);color:var(--on-key);border-radius:24px;padding:7px 6px;
-    box-shadow:var(--shadow);z-index:100;display:flex;gap:2px;
+    background:rgba(255,255,255,0.72);color:#111214;border:1px solid rgba(255,255,255,0.78);border-radius:24px;padding:7px 6px;
+    -webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);
+    box-shadow:0 8px 30px rgba(0,0,0,0.08), inset 0 1px 0 rgba(255,255,255,0.9);
+    z-index:100;display:flex;gap:2px;
   }
   .btab{
     flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
-    padding:8px 0 6px;border-radius:18px;background:transparent;color:var(--on-key);opacity:.58;
+    padding:8px 0 6px;border-radius:18px;background:transparent;color:rgba(17,18,20,0.52);
     font-size:11px;font-weight:600;letter-spacing:.01em;line-height:1.1;cursor:pointer;
     -webkit-appearance:none;outline:none;
   }
   .btab svg{transition:transform .15s;}
-  .btab.active{opacity:1;}
+  .btab.active{color:#111214;background:rgba(17,18,20,0.07);}
   .btab.active svg{transform:scale(1.06);}
+  @media (prefers-color-scheme: dark){
+    .bottom-tab-bar{
+      background:rgba(28,30,36,0.72);color:#F4F5F7;border-color:rgba(255,255,255,0.14);
+      box-shadow:0 8px 30px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.10);
+    }
+    .btab{color:rgba(244,245,247,0.55);}
+    .btab.active{color:#F4F5F7;background:rgba(255,255,255,0.12);}
+  }
 
   /* ══════════════════════════════════════════════════
      페이지 머리 · 공통 카드
@@ -511,7 +521,12 @@
     #nav-logo{height:22px!important;}
 
     /* 상단 헤더 — 로고 · 가운데 세그먼트 탭 · 우측 계산기/설정/액션 */
-    .nav{height:72px;padding:0 32px;gap:12px;position:relative;z-index:80;}
+    .nav{
+      height:72px;padding:0 32px;gap:12px;position:relative;z-index:80;
+      background:rgba(246,247,249,0.86);
+      -webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%);
+      border-bottom:1px solid rgba(17,18,20,0.06);
+    }
     .nav-btn{min-height:40px;}
     .nav-calc{
       display:inline-flex;align-items:center;height:38px;padding:0 14px;border-radius:999px;
@@ -613,10 +628,20 @@
   /* ══════════════════════════════════════════════════
      모바일(<860px) 여백·리듬 다듬기 (데스크톱 ≥860px 규칙은 위에서 그대로 유지)
      ══════════════════════════════════════════════════ */
+  @media (min-width:860px) and (prefers-color-scheme: dark){
+    .nav{background:rgba(16,17,20,0.86);border-bottom-color:rgba(255,255,255,0.08);}
+  }
+
   @media (max-width:859px){
     :root{--pad:20px;}
     .nav{height:auto;min-height:60px;padding:8px var(--pad) 4px;margin-bottom:4px;}
-    .content{padding:16px var(--pad) 0;padding-bottom:calc(120px + env(safe-area-inset-bottom, 0px))!important;}
+    .content{padding:16px var(--pad) 0;padding-bottom:calc(108px + env(safe-area-inset-bottom, 0px))!important;}
+    /* 탭바 표시 중에만(로그인 후 · 모바일) 아래에서 위로 부드럽게 걷히는 스크림 */
+    body:has(#app-outer[style*="flex"] #bottom-tab-bar[style*="flex"])::after{
+      content:"";position:fixed;left:0;right:0;bottom:0;height:calc(110px + env(safe-area-inset-bottom, 0px));
+      background:linear-gradient(to top, rgba(246,247,249,0.92) 0%, rgba(246,247,249,0.45) 55%, transparent 100%);
+      pointer-events:none;z-index:99;
+    }
     .home{gap:18px;padding-top:4px;}
     .home-left,.home-right{gap:18px;}
     .home-head{padding:2px 2px 4px;}
@@ -629,15 +654,9 @@
     .recent-card .hcard-head{padding:0 10px;margin-bottom:10px;}
     .rrow{padding:13px 10px;gap:12px;}
   }
-
-  /* iOS Safari(브라우저)는 하단 주소창/버튼 바가 화면 아래를 덮는다.
-     브라우저로 열었을 때만 탭바를 주소창 위로 띄우고, 콘텐츠 끝 여백도 그만큼 더 준다.
-     홈 화면에 추가해 연 독립 앱(standalone)이나 데스크톱·안드로이드에는 적용되지 않는다. */
-  @media (display-mode: browser) and (hover: none) and (pointer: coarse) and (max-width:520px),
-         (display-mode: browser) and (hover: none) and (pointer: coarse) and (max-height:520px){
-    @supports (-webkit-touch-callout: none){
-      .bottom-tab-bar{bottom:calc(50px + env(safe-area-inset-bottom, 0px));}
-      .content{padding-bottom:calc(152px + env(safe-area-inset-bottom, 0px))!important;}
+  @media (max-width:859px) and (prefers-color-scheme: dark){
+    body:has(#app-outer[style*="flex"] #bottom-tab-bar[style*="flex"])::after{
+      background:linear-gradient(to top, rgba(16,17,20,0.92) 0%, rgba(16,17,20,0.45) 55%, transparent 100%);
     }
   }
 
@@ -715,7 +734,10 @@
   /* 특정 요소 예외 */
   .legend-dot[style*="background:#52c6c3"]{background:var(--accent)!important;}
   .legend-dot[style*="background:#888"]{background:var(--faint)!important;}
-  #btab-alarm-badge{background:var(--accent)!important;border-color:var(--key)!important;}
+  #btab-alarm-badge{background:var(--accent)!important;border-color:rgba(255,255,255,0.95)!important;}
+  @media (prefers-color-scheme: dark){
+    #btab-alarm-badge{border-color:rgba(28,30,36,0.9)!important;}
+  }
   .edit-btn[style*="color:#52c6c3"]{color:var(--bad)!important;}
   [style*="accent-color:#52c6c3"]{accent-color:var(--key)!important;}
 
