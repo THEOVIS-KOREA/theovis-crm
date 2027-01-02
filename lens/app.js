@@ -14,6 +14,8 @@
   let liveIndex = null;        // Map(lensKey → CRM row)
   let liveStatus = 'loading';  // loading | live | fallback
   let liveMatchedGroups = 0;
+  let liveRev = 0;             // 실시간 가격 세대 (로드 시 증가)
+  let lastSig = null;          // 같은 상태로 결과 DOM을 불필요하게 갈아끼우지 않기 위한 서명
 
   // ── URL 파라미터 주입 (?od_s=&od_c=&od_a=&os_s=&os_c=&os_a=&name=) ──
   const qs = new URLSearchParams(location.search);
@@ -84,6 +86,18 @@
   }
 
   function render() {
+    // 입력값 서명: 같은 상태(예: 입력 후 blur의 change 이벤트)면 DOM을 다시 그리지 않는다.
+    // 다시 그리면 그 순간 누른 링크·버튼의 클릭이 새 노드로 전달되지 않을 수 있다.
+    const sig = JSON.stringify([
+      ids.map(i => { const t = $(i).value.trim(); const n = L.parseNum(t); return t === '' ? '' : (isNaN(n) ? t : n); }),
+      (document.querySelector('input[name="purpose"]:checked') || {}).value || 'all',
+      $('opt-tint').checked, $('opt-photo').checked, $('opt-control').checked,
+      Array.from(document.querySelectorAll('.need:checked')).map(x => x.value),
+      (document.querySelector('input[name="sort"]:checked') || {}).value || 'rec',
+      liveRev
+    ]);
+    if (sig === lastSig) return;
+    lastSig = sig;
     const od = readEye('od', '우안', 0);
     const odAdd = od.eye ? od.eye.add : 0;
     const os = readEye('os', '좌안', odAdd);
@@ -222,6 +236,7 @@
       const m = LPM.matchLenses(rows, DATA);
       liveIndex = m.byLens;
       liveStatus = 'live';
+      liveRev++;
       const grp = new Set(); liveIndex.forEach(r => grp.add((r.brand || '') + '|' + r.name));
       liveMatchedGroups = grp.size;
       const d = new Date();
@@ -230,6 +245,7 @@
       render();
     } catch (e) {
       liveStatus = 'fallback';
+      liveRev++;
       meta.textContent = '기본 가격표 기준 · CRM 가격을 불러오지 못했어요';
     }
   }
