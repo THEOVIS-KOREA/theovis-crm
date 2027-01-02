@@ -247,6 +247,18 @@
     white-space:nowrap;-webkit-appearance:none;
   }
   .row-action:hover{background:var(--t-ok);}
+  .row-action.alim{color:var(--accent-ink);}
+  .row-action.alim:hover{background:var(--t-accent);}
+  .arow-actions{display:flex;align-items:center;gap:2px;flex-shrink:0;}
+  .alim-toast{
+    position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translate(-50%,8px);
+    max-width:calc(100vw - 32px);padding:12px 18px;border-radius:999px;
+    background:var(--key);color:var(--on-key);box-shadow:var(--shadow);
+    font-size:13px;font-weight:600;line-height:1.4;text-align:center;
+    opacity:0;pointer-events:none;transition:opacity 180ms ease-out,transform 180ms ease-out;
+    z-index:9999;
+  }
+  .alim-toast.show{opacity:1;transform:translate(-50%,0);}
   .list-empty{text-align:center;padding:44px 0;color:var(--faint);font-size:14px;}
   .nw{white-space:nowrap;}
 
@@ -4969,7 +4981,10 @@ function renderAlarmPage(alarms){
           <div class="arow-top"><span class="cname">${a.cu.name}</span><span class="alarm-badge ${a.type}">${a.label} 연락 필요</span></div>
           <div class="cmeta">최근방문 <span class="nw">${a.cu.last_visit}</span> · ${a.diff}일 경과</div>
         </div>
-        <button class="row-action" onclick="markOneDone('${a.cu.id}','${a.type}','${a.cu.last_visit}','${a.key}')">연락완료</button>
+        <div class="arow-actions">
+          ${(a.type==='week'||a.type==='month')?`<button class="row-action alim" onclick="sendAlimtalk('${a.cu.id}','${a.type}',this)">알림톡</button>`:''}
+          <button class="row-action" onclick="markOneDone('${a.cu.id}','${a.type}','${a.cu.last_visit}','${a.key}')">연락완료</button>
+        </div>
       </div>`;}).join('')}</div>`
     :`<div class="empty-state">
         <div class="empty-title">연락할 고객이 없어요</div>
@@ -4978,6 +4993,35 @@ function renderAlarmPage(alarms){
     <div style="height:20px;"></div>`;
 }
 function setAlarmFilter(f){alarmFilter=f;renderAlarmPage(calcAlarms(customers));}
+function alimToast(msg,kind){
+  let t=document.getElementById('alim-toast');
+  if(!t){t=document.createElement('div');t.id='alim-toast';t.setAttribute('role','status');document.body.appendChild(t);}
+  t.textContent=msg;
+  t.className='alim-toast show'+(kind==='ok'?' ok':'');
+  clearTimeout(alimToast._tid);
+  alimToast._tid=setTimeout(()=>{t.classList.remove('show');},3600);
+}
+async function sendAlimtalk(customerId,type,btn){
+  const cu=customers.find(c=>c.id===customerId);if(!cu)return;
+  const kind=type==='week'?'1w':type==='month'?'1m':null;if(!kind)return;
+  const label=type==='week'?'1주일':'1개월';
+  const phone=String(cu.phone||'').trim();
+  if(!phone){alimToast(cu.name+' 고객님 연락처가 없어요.');return;}
+  if(!confirm(`${cu.name} 고객님(${phone})께 ${label} 알림톡을 보낼까요?`))return;
+  if(btn)btn.disabled=true;
+  try{
+    const {data,error}=await sb.functions.invoke('send-alimtalk',{body:{to:phone,name:cu.name,kind}});
+    if(error){
+      let msg='알림톡 발송에 실패했어요.';
+      try{const ctx=await error.context?.json?.();if(ctx?.message)msg=ctx.message;}catch(e){}
+      alimToast(msg);return;
+    }
+    if(data?.pendingSetup){alimToast('카카오 템플릿 심사 완료 후 ID만 등록하면 바로 발송돼요!','ok');return;}
+    if(data?.ok){alimToast(cu.name+' 고객님께 알림톡을 보냈어요.','ok');return;}
+    alimToast(data?.message||'알림톡 발송에 실패했어요.');
+  }catch(err){alimToast('알림톡 발송 중 오류가 났어요.');}
+  finally{if(btn)btn.disabled=false;}
+}
 async function markOneDone(customerId,type,baseDate,key){
   await sb.from('alarm_done').insert({customer_id:customerId,alarm_type:type,base_date:baseDate});
   alarmDoneSet.add(key);
