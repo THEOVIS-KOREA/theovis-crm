@@ -598,6 +598,21 @@
     .stats-tab-bar{padding-bottom:4px;margin-bottom:18px;}
   }
 
+  /* 좁은 폰 화면(≤520px): 통합 리스트 행을 조금 더 아끼고 여유롭게 */
+  @media (max-width:520px){
+    .crow,.arow{padding:12px 8px;gap:10px;}
+    .crow .avatar,.arow .avatar{width:40px;height:40px;font-size:14px;}
+    .crow .cmeta,.arow .cmeta{font-size:12px;}
+    .crow-side{gap:4px;}
+    .cbadge{padding:3px 8px;font-size:11px;}
+    .row-action{padding:7px 10px;font-size:12px;}
+    .section-divider{padding:12px 10px 4px;}
+    .hcard,.followup-card{padding:18px 18px;}
+    .recent-card{padding:20px 8px 8px;}
+    .recent-card .hcard-head{padding:0 10px;}
+    .rrow{padding:12px 10px;gap:12px;}
+  }
+
   /* 키보드 포커스 링 */
   .dnav-tab:focus-visible,.qbtn:focus-visible,.nav-calc:focus-visible,.nav-icon:focus-visible,
   .row-action:focus-visible,.quiet-btn:focus-visible,.kpi-cell:focus-visible,.followup-card:focus-visible{
