@@ -51,17 +51,22 @@
   }
 
   // CRM 실시간 판매가를 추천 결과에 반영 (일치하는 품목만, 나머지는 기본 가격표 유지)
-  function applyLivePrices(ok) {
+  function applyLivePrices(groups) {
     if (!liveIndex || !LPM) return;
-    ok.forEach(g => {
+    groups.forEach(g => {
+      let crmName = null;
       g.variants.forEach(v => {
         const hit = liveIndex.get(LPM.lensKey(v.lens));
         v.crm = hit || null;
+        if (hit && hit.crmName) crmName = hit.crmName;
         if (hit && v.res.feasible) {
           v.res.base = hit.price;
           v.res.total = hit.price + v.res.extras;
         }
       });
+      // 별칭으로 묶인 CRM 품목은 카드 표시명과 계산기 전달명도 CRM 이름 기준으로 쓴다.
+      // (예: 니콘 양면비구면 NL 여벌 → 마이옵씨 양면비구면 퓨어블루)
+      if (crmName) g.name = crmName;
       if (g.feasible.length) g.minTotal = Math.min.apply(null, g.feasible.map(v => v.res.total));
     });
   }
@@ -121,6 +126,7 @@
     const hs = R.hideSpherical(res.ok); res.ok = hs.ok;
     R.annotate(res.ok, needs, self.FLAGSHIP, self.FLAGSHIP_BOOST || 1.5, { premium: self.PREMIUM, progFlag: self.PROG_FLAGSHIP_BOOST, progPremium: self.PROG_PREMIUM_BOOST });
     applyLivePrices(res.ok);
+    applyLivePrices(res.bad);
     const cmp = sort === 'rec' ? R.byRecFor(needs) : sort === 'brand' ? (a, b) => (a.brand + a.name).localeCompare(b.brand + b.name, 'ko')
       : sort === 'desc' ? (a, b) => b.minTotal - a.minTotal : (a, b) => a.minTotal - b.minTotal;
     res.ok.sort(cmp);
