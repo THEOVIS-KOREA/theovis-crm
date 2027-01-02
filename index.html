@@ -162,38 +162,37 @@
 
   .content{
     flex:1;overflow:auto;padding:8px var(--pad) 16px;
-    padding-bottom:calc(108px + env(safe-area-inset-bottom, 0px))!important;
+    padding-bottom:calc(116px + env(safe-area-inset-bottom, 0px))!important;
     scrollbar-width:thin;scrollbar-color:var(--fill-strong) transparent;
   }
   .content::-webkit-scrollbar{width:10px;height:10px;}
   .content::-webkit-scrollbar-track{background:transparent;}
   .content::-webkit-scrollbar-thumb{background:var(--fill-strong);border-radius:999px;border:3px solid var(--ground);}
 
-  /* ── 하단 탭바 (리퀴드 글라스 · 모바일 전용) ── */
+  /* ── 하단 탭바 (블랙 플로팅 필 · 모바일 전용) ── */
   .bottom-tab-bar{
     position:fixed;bottom:calc(12px + env(safe-area-inset-bottom, 0px));left:50%;transform:translateX(-50%);
     width:calc(100% - 40px);max-width:600px;
-    background:rgba(255,255,255,0.72);color:#111214;border:1px solid rgba(255,255,255,0.78);border-radius:24px;padding:7px 6px;
-    -webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);
-    box-shadow:0 8px 30px rgba(0,0,0,0.08), inset 0 1px 0 rgba(255,255,255,0.9);
+    background:#111214;color:#FFFFFF;border:none;border-radius:24px;padding:7px 6px;
+    box-shadow:0 8px 28px rgba(0, 0, 0, 0.22);
     z-index:100;display:flex;gap:2px;
   }
   .btab{
     flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
-    padding:8px 0 6px;border-radius:18px;background:transparent;color:rgba(17,18,20,0.52);
+    padding:8px 0 6px;border-radius:18px;background:transparent;color:rgba(255,255,255,0.56);
     font-size:11px;font-weight:600;letter-spacing:.01em;line-height:1.1;cursor:pointer;
     -webkit-appearance:none;outline:none;
   }
   .btab svg{transition:transform .15s;}
-  .btab.active{color:#111214;background:rgba(17,18,20,0.07);}
+  .btab.active{color:#FFFFFF;background:rgba(255,255,255,0.14);}
   .btab.active svg{transform:scale(1.06);}
   @media (prefers-color-scheme: dark){
     .bottom-tab-bar{
-      background:rgba(28,30,36,0.72);color:#F4F5F7;border-color:rgba(255,255,255,0.14);
-      box-shadow:0 8px 30px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.10);
+      background:#1C1E24;color:#F4F5F7;border:1px solid rgba(255,255,255,0.12);
+      box-shadow:0 8px 28px rgba(0,0,0,0.4);
     }
-    .btab{color:rgba(244,245,247,0.55);}
-    .btab.active{color:#F4F5F7;background:rgba(255,255,255,0.12);}
+    .btab{color:rgba(255,255,255,0.56);}
+    .btab.active{color:#FFFFFF;background:rgba(255,255,255,0.14);}
   }
 
   /* ══════════════════════════════════════════════════
@@ -635,11 +634,11 @@
   @media (max-width:859px){
     :root{--pad:20px;}
     .nav{height:auto;min-height:60px;padding:8px var(--pad) 4px;margin-bottom:4px;}
-    .content{padding:16px var(--pad) 0;padding-bottom:calc(108px + env(safe-area-inset-bottom, 0px))!important;}
-    /* 탭바 표시 중에만(로그인 후 · 모바일) 아래에서 위로 부드럽게 걷히는 스크림 */
+    .content{padding:16px var(--pad) 0;padding-bottom:calc(116px + env(safe-area-inset-bottom, 0px))!important;}
+    /* 탭바 표시 중에만(로그인 후 · 모바일) 하단을 확실히 가리는 불투명 커튼 — 탭바 아래·주소창 뒤로 글씨가 비치지 않게 */
     body:has(#app-outer[style*="flex"] #bottom-tab-bar[style*="flex"])::after{
-      content:"";position:fixed;left:0;right:0;bottom:0;height:calc(110px + env(safe-area-inset-bottom, 0px));
-      background:linear-gradient(to top, rgba(246,247,249,0.92) 0%, rgba(246,247,249,0.45) 55%, transparent 100%);
+      content:"";position:fixed;left:0;right:0;bottom:0;height:calc(116px + env(safe-area-inset-bottom, 0px));
+      background:linear-gradient(to top, #F6F7F9 0%, #F6F7F9 78%, rgba(246,247,249,0) 100%);
       pointer-events:none;z-index:99;
     }
     .home{gap:18px;padding-top:4px;}
@@ -656,7 +655,7 @@
   }
   @media (max-width:859px) and (prefers-color-scheme: dark){
     body:has(#app-outer[style*="flex"] #bottom-tab-bar[style*="flex"])::after{
-      background:linear-gradient(to top, rgba(16,17,20,0.92) 0%, rgba(16,17,20,0.45) 55%, transparent 100%);
+      background:linear-gradient(to top, #101114 0%, #101114 78%, rgba(16,17,20,0) 100%);
     }
   }
 
@@ -734,9 +733,9 @@
   /* 특정 요소 예외 */
   .legend-dot[style*="background:#52c6c3"]{background:var(--accent)!important;}
   .legend-dot[style*="background:#888"]{background:var(--faint)!important;}
-  #btab-alarm-badge{background:var(--accent)!important;border-color:rgba(255,255,255,0.95)!important;}
+  #btab-alarm-badge{background:var(--accent)!important;border-color:#111214!important;}
   @media (prefers-color-scheme: dark){
-    #btab-alarm-badge{border-color:rgba(28,30,36,0.9)!important;}
+    #btab-alarm-badge{border-color:#1C1E24!important;}
   }
   .edit-btn[style*="color:#52c6c3"]{color:var(--bad)!important;}
   [style*="accent-color:#52c6c3"]{accent-color:var(--key)!important;}
