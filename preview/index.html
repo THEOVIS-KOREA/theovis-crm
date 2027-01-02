@@ -172,7 +172,11 @@
   .content{
     flex:1;overflow:auto;padding:8px var(--pad) 16px;
     padding-bottom:calc(90px + env(safe-area-inset-bottom))!important;
+    scrollbar-width:thin;scrollbar-color:var(--fill-strong) transparent;
   }
+  .content::-webkit-scrollbar{width:10px;height:10px;}
+  .content::-webkit-scrollbar-track{background:transparent;}
+  .content::-webkit-scrollbar-thumb{background:var(--fill-strong);border-radius:999px;border:3px solid var(--ground);}
 
   /* ── 하단 탭바 (계산기 mobile-bar 와 같은 떠 있는 알약형 · 모바일 전용) ── */
   .bottom-tab-bar{
@@ -560,8 +564,9 @@
     /* 하단 플로팅 탭바는 넓은 화면에서 숨긴다 */
     .bottom-tab-bar{display:none!important;}
 
-    /* 콘텐츠 영역: 넓게 쓰되 화면별로 읽기 좋은 폭을 지켜 중앙 정렬 */
-    .content{padding:14px 32px 56px!important;}
+    /* 콘텐츠 영역: 넓게 쓰되 화면별로 읽기 좋은 폭을 지켜 중앙 정렬
+       (flex 자식은 좌우 auto 마진만 두면 shrink-to-fit 이 되므로 width:100% 를 함께 준다) */
+    .content{padding:14px 32px 56px!important;width:100%;}
     .content.mode-list{max-width:944px;margin-left:auto;margin-right:auto;}
     .content.mode-stats{max-width:944px;margin-left:auto;margin-right:auto;}
     .content.mode-detail{max-width:932px;margin-left:auto;margin-right:auto;}
